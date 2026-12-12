@@ -15,19 +15,24 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.math.hypot
 
 class CalibrationActivity : Activity() {
     private val targets = listOf(
-        0.10f to 0.12f, 0.90f to 0.12f, 0.10f to 0.78f, 0.90f to 0.78f, 0.50f to 0.44f
+        0.10f to 0.12f, 0.50f to 0.12f, 0.90f to 0.12f,
+        0.10f to 0.45f, 0.50f to 0.45f, 0.90f to 0.45f,
+        0.10f to 0.78f, 0.50f to 0.78f, 0.90f to 0.78f
     )
     private val points = mutableListOf<CalibrationPoint>()
+    private val gazeSamples = mutableListOf<Pair<Float, Float>>()
     private lateinit var root: FrameLayout
     private lateinit var marker: TargetMarker
     private lateinit var prompt: TextView
-    private lateinit var capture: Button
     private var targetIndex = 0
+    private var lastSampleTime = 0L
+    private var settleUntil = 0L
     private val handler = Handler(Looper.getMainLooper())
-    private val autoCapture = Runnable { capturePoint() }
+    private val sampleTarget = Runnable { sampleGaze() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,59 +44,97 @@ class CalibrationActivity : Activity() {
         marker = TargetMarker(this)
         prompt = TextView(this).apply {
             setTextColor(Color.WHITE)
-            textSize = 18f
+            textSize = 20f
             gravity = Gravity.CENTER
-            text = "Look at the dot, then tap Capture"
+            text = "Follow the dot with your eyes"
         }
-        capture = Button(this).apply {
-            text = "Capture now"
-            setOnClickListener { capturePoint() }
+        val instructions = TextView(this).apply {
+            setTextColor(Color.LTGRAY)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            text = "Hold your gaze steady. Each point is sampled automatically. Keep your face still."
         }
         root.addView(prompt, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, dp(72), Gravity.TOP
         ))
         root.addView(marker, FrameLayout.LayoutParams(dp(48), dp(48)))
-        root.addView(capture, FrameLayout.LayoutParams(
+        root.addView(instructions, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { bottomMargin = dp(16) })
+        ).apply {
+            leftMargin = dp(20)
+            rightMargin = dp(20)
+            bottomMargin = dp(24)
+        })
         setContentView(root)
         root.post {
             placeTarget()
-            scheduleCapture()
+            beginSampling()
         }
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(autoCapture)
+        handler.removeCallbacks(sampleTarget)
         getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("calibrating", false)
             .apply()
         super.onDestroy()
     }
 
-    private fun capturePoint() {
+    private fun sampleGaze() {
         val prefs = getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE)
-        val age = SystemClock.elapsedRealtime() - prefs.getLong(EyeControl.GAZE_TIME, 0L)
-        if (age > 1500L) {
-            prompt.text = "Looking for your face. Keep the camera on and face visible."
-            handler.postDelayed(autoCapture, 700L)
+        val timestamp = prefs.getLong(EyeControl.GAZE_TIME, 0L)
+        val age = SystemClock.elapsedRealtime() - timestamp
+        if (age > 1000L) {
+            prompt.text = "Waiting for the camera to see your face..."
+            handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
             return
         }
+        if (SystemClock.elapsedRealtime() < settleUntil) {
+            prompt.text = "Dot ${targetIndex + 1} of ${targets.size}: look at it and hold steady."
+            handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
+            return
+        }
+        if (timestamp > lastSampleTime) {
+            val x = prefs.getFloat(EyeControl.GAZE_X, Float.NaN)
+            val y = prefs.getFloat(EyeControl.GAZE_Y, Float.NaN)
+            if (x.isFinite() && y.isFinite()) {
+                gazeSamples += x to y
+                lastSampleTime = timestamp
+            }
+        }
+        prompt.text = "Dot ${targetIndex + 1} of ${targets.size}: steady samples ${gazeSamples.size}/$SAMPLES_PER_TARGET"
+        if (gazeSamples.size < SAMPLES_PER_TARGET) {
+            handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
+            return
+        }
+        val gaze = EyeControl.stableGaze(gazeSamples)
+        if (gaze == null) {
+            gazeSamples.clear()
+            settleUntil = SystemClock.elapsedRealtime() + RETRY_SETTLE_MS
+            prompt.text = "Your gaze moved. Keep looking at the dot while it retries."
+            handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
+            return
+        }
+
         val location = IntArray(2)
         root.getLocationOnScreen(location)
         val target = targets[targetIndex]
         points += CalibrationPoint(
-            prefs.getFloat(EyeControl.GAZE_X, Float.NaN),
-            prefs.getFloat(EyeControl.GAZE_Y, Float.NaN),
+            gaze.first,
+            gaze.second,
             (location[0] + root.width * target.first).toFloat(),
             (location[1] + root.height * target.second).toFloat()
         )
         targetIndex++
         if (targetIndex == targets.size) {
             val coefficients = EyeControl.fitCalibration(points)
-            if (coefficients == null) {
-                Toast.makeText(this, "Calibration failed. Try again with the phone steady and your face centered.", Toast.LENGTH_LONG).show()
+            val maxError = hypot(
+                resources.displayMetrics.widthPixels.toFloat(),
+                resources.displayMetrics.heightPixels.toFloat()
+            ) * MAX_CALIBRATION_ERROR_RATIO
+            if (coefficients == null || EyeControl.calibrationRmse(points, coefficients) > maxError) {
+                Toast.makeText(this, "Calibration was not consistent. Please try again with your face centered and steady.", Toast.LENGTH_LONG).show()
                 finish()
                 return
             }
@@ -104,7 +147,7 @@ class CalibrationActivity : Activity() {
             finish()
         } else {
             placeTarget()
-            scheduleCapture()
+            beginSampling()
         }
     }
 
@@ -113,28 +156,41 @@ class CalibrationActivity : Activity() {
         val (x, y) = targets[targetIndex]
         marker.x = root.width * x - marker.width / 2f
         marker.y = root.height * y - marker.height / 2f
-        prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size} and hold. It captures automatically."
     }
 
-    private fun scheduleCapture() {
-        handler.removeCallbacks(autoCapture)
-        handler.postDelayed(autoCapture, 2000L)
+    private fun beginSampling() {
+        gazeSamples.clear()
+        lastSampleTime = 0L
+        settleUntil = SystemClock.elapsedRealtime() + SETTLE_TIME_MS
+        handler.removeCallbacks(sampleTarget)
+        handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private class TargetMarker(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(129, 140, 248)
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 213, 79)
             style = Paint.Style.STROKE
-            strokeWidth = 5f * resources.displayMetrics.density
+            strokeWidth = 4f * resources.displayMetrics.density
+        }
+        private val center = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
         }
         override fun onDraw(canvas: Canvas) {
             val centerX = width / 2f
             val centerY = height / 2f
-            canvas.drawCircle(centerX, centerY, width * 0.34f, paint)
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(centerX, centerY, width * 0.10f, paint)
+            canvas.drawCircle(centerX, centerY, width * 0.38f, ring)
+            canvas.drawCircle(centerX, centerY, width * 0.09f, center)
         }
+    }
+
+    companion object {
+        private const val SAMPLES_PER_TARGET = 10
+        private const val SAMPLE_INTERVAL_MS = 100L
+        private const val SETTLE_TIME_MS = 700L
+        private const val RETRY_SETTLE_MS = 500L
+        private const val MAX_CALIBRATION_ERROR_RATIO = 0.18f
     }
 }

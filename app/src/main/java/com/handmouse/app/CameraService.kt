@@ -7,10 +7,13 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.SystemClock
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import com.google.mediapipe.framework.image.BitmapImageBuilder
@@ -31,6 +34,8 @@ class CameraService : LifecycleService() {
     private var winkCount = 0
     private var firstWinkAt = 0L
     private var lastFrameAt = 0L
+    private var lastAnalyzedAt = 0L
+    private var activeResolution = "unknown"
 
     override fun onCreate() {
         super.onCreate()
@@ -67,7 +72,16 @@ class CameraService : LifecycleService() {
             providerFuture.addListener({
                 try {
                     cameraProvider = providerFuture.get()
+                    val resolutionSelector = ResolutionSelector.Builder()
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(3840, 2160),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                        .build()
                     val analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(resolutionSelector)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor, ::analyze)
@@ -86,6 +100,13 @@ class CameraService : LifecycleService() {
     }
 
     private fun analyze(proxy: ImageProxy) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAnalyzedAt < MIN_FRAME_INTERVAL_MS) {
+            proxy.close()
+            return
+        }
+        lastAnalyzedAt = now
+        activeResolution = "${proxy.width}×${proxy.height}"
         try {
             val bitmap = proxy.toBitmap()
             try {
@@ -117,7 +138,7 @@ class CameraService : LifecycleService() {
             ) ?: return
             val landmarks = result.faceLandmarks().firstOrNull()
             if (landmarks == null || landmarks.size < 478) {
-                setStatus("No face found. Center your face in the front camera.")
+                setStatus("Front camera $activeResolution. No face found; center your face in good light.")
                 previousLeftClosed = false
                 previousRightClosed = false
                 winkCount = 0
@@ -154,9 +175,12 @@ class CameraService : LifecycleService() {
             if (now - lastFrameAt > 1000L) {
                 lastFrameAt = now
                 if (EyeControl.calibration(this) == null) {
-                    setStatus("Face found. Calibrate gaze to map the pointer to your screen.")
+                    setStatus("Face found at $activeResolution. Calibrate gaze to map the pointer to your screen.")
                 } else {
-                    setStatus(if (click) "Left-eye double wink: tap." else "Eye tracking is on. Double-wink your left eye to tap.")
+                    setStatus(
+                        if (click) "Left-eye double wink: tap."
+                        else "Tracking at $activeResolution. Double-wink your left eye to tap."
+                    )
                 }
             }
         } catch (error: Exception) {
@@ -181,7 +205,9 @@ class CameraService : LifecycleService() {
     }
 
     private fun setStatus(message: String) {
-        getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE).edit()
+        val prefs = getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(EyeControl.STATUS, null) == message) return
+        prefs.edit()
             .putString(EyeControl.STATUS, message)
             .apply()
     }
@@ -216,6 +242,7 @@ class CameraService : LifecycleService() {
         private const val CHANNEL_ID = "eye_tracking"
         private const val NOTIFICATION_ID = 24
         private const val WINK_WINDOW_MS = 1400L
+        private const val MIN_FRAME_INTERVAL_MS = 66L
     }
 }
 

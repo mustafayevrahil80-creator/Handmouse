@@ -1,7 +1,7 @@
 package com.handmouse.app
 
 import android.content.Context
-import android.graphics.PointF
+import kotlin.math.sqrt
 
 internal object EyeControl {
     const val PREFS = "eye_control"
@@ -38,6 +38,28 @@ internal object EyeControl {
         return (x + y).map(Double::toFloat).toFloatArray()
     }
 
+    fun calibrationRmse(points: List<CalibrationPoint>, coefficients: FloatArray): Float {
+        if (points.isEmpty() || coefficients.size != 6) return Float.POSITIVE_INFINITY
+        val squaredError = points.sumOf { point ->
+            val predictedX = coefficients[0] * point.gazeX + coefficients[1] * point.gazeY + coefficients[2]
+            val predictedY = coefficients[3] * point.gazeX + coefficients[4] * point.gazeY + coefficients[5]
+            val dx = predictedX - point.screenX
+            val dy = predictedY - point.screenY
+            (dx * dx + dy * dy).toDouble()
+        }
+        return sqrt((squaredError / points.size).toFloat())
+    }
+
+    fun stableGaze(samples: List<Pair<Float, Float>>): Pair<Float, Float>? {
+        if (samples.size < 8 || samples.any { !it.first.isFinite() || !it.second.isFinite() }) return null
+        val centerX = samples.map { it.first }.sorted().let { it[it.size / 2] }
+        val centerY = samples.map { it.second }.sorted().let { it[it.size / 2] }
+        val deviationX = sqrt(samples.sumOf { ((it.first - centerX) * (it.first - centerX)).toDouble() } / samples.size)
+        val deviationY = sqrt(samples.sumOf { ((it.second - centerY) * (it.second - centerY)).toDouble() } / samples.size)
+        if (deviationX > MAX_CALIBRATION_JITTER || deviationY > MAX_CALIBRATION_JITTER) return null
+        return centerX to centerY
+    }
+
     private fun solve(matrix: Array<DoubleArray>, values: DoubleArray): DoubleArray? {
         val augmented = Array(3) { row -> DoubleArray(4) { column ->
             if (column == 3) values[row] else matrix[row][column]
@@ -58,6 +80,8 @@ internal object EyeControl {
         }
         return DoubleArray(3) { augmented[it][3] }
     }
+
+    private const val MAX_CALIBRATION_JITTER = 0.035
 }
 
 internal data class CalibrationPoint(

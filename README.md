@@ -16,9 +16,9 @@ Android may ask you to allow installation from your browser or file manager.
 1. In Eye Mouse, open Android Accessibility settings and enable **Eye Mouse
    pointer and click**.
 2. Return to the app and tap **Start eye tracking**. Allow camera access.
-3. Tap **Calibrate gaze** and follow each dot with your eyes. It captures each
-   point automatically after two seconds; **Capture now** is available if you
-   want to advance sooner.
+3. Tap **Calibrate gaze** and follow all nine dots with your eyes. Keep your
+   head steady while each dot collects multiple samples; it retries a point if
+   your gaze is moving too much.
 4. Return to the screen you want to control. Look to move the pointer; wink
    your left eye twice to tap. Use **Stop eye tracking** when finished.
 
@@ -26,6 +26,10 @@ The phone must remain facing you, with your face visible and reasonably well
 lit. Calibration can be repeated if pointer placement is inaccurate. Blink
 detection relies on the face model identifying a left-eye wink rather than a
 two-eye blink; individual results can vary across phones and users.
+The tracker requests a 4K front-camera analysis stream when the device supports
+it, falling back to the closest supported resolution. The app throttles analysis
+to keep high-resolution tracking from overwhelming the phone; the current
+camera resolution appears in the status message.
 
 ## Privacy and permissions
 
