@@ -25,12 +25,14 @@ jobs:
           gradle --no-daemon testDebugUnitTest assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk eye-mouse.apk
           cp handmouse/build/outputs/apk/debug/handmouse-debug.apk hand-mouse.apk
+          cp phonesim/build/outputs/apk/debug/phonesim-debug.apk phone-ui-simulator.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-mouse-apks
           path: |
             eye-mouse.apk
             hand-mouse.apk
+            phone-ui-simulator.apk
           if-no-files-found: error
       - name: Publish APK release
         if: github.ref == 'refs/heads/main'
@@ -38,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="v1.0.${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" eye-mouse.apk hand-mouse.apk \
+          gh release create "$tag" eye-mouse.apk hand-mouse.apk phone-ui-simulator.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Eye Mouse and Hand Mouse $tag" \
-            --notes "This release contains two separate Android apps. Install hand-mouse.apk for front-camera hand pointer control and thumb-index pinch clicks, or eye-mouse.apk for eye control. In either app enable its own Accessibility service and start tracking."
+            --title "Android Utilities $tag" \
+            --notes "This release contains three separate Android apps: eye-mouse.apk for eye control, hand-mouse.apk for hand pointer control, and phone-ui-simulator.apk for an original phone UI simulator with calculator, camera, calendar, settings, Control Center, and swipe navigation."

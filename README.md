@@ -1,19 +1,33 @@
 # Eye Mouse and Hand Mouse for Android
 
-This project publishes two separate Android apps:
+This project publishes three separate Android apps:
 
 - **Eye Mouse** moves an on-screen pointer with your eyes and taps after two
   left-eye winks.
 - **Hand Mouse** moves the pointer with your hand and clicks when you pinch
   your thumb and index finger together.
+- **Phone UI Simulator** provides an original iPhone-inspired home screen,
+  animated settings, working calculator, camera, calendar, and Control Center.
 
 ## Install
 
-Download either **eye-mouse.apk** or **hand-mouse.apk** from the
+Download **eye-mouse.apk**, **hand-mouse.apk**, or
+**phone-ui-simulator.apk** from the
 [Releases page](https://github.com/mustafayevrahil80-creator/Handmouse/releases).
 Install the selected APK (Android 8.0 or later); Android may ask you to allow
 installation from your browser or file manager. The two apps can be installed
 at the same time.
+
+The simulator uses original icons and styling rather than Apple logos. It does
+not add a simulated notch. Control Center radio toggles are visual simulator
+controls and do not change the Android device radios.
+
+## Phone UI Simulator
+
+Swipe down from the top of the screen for Control Center, swipe up from the
+bottom to return home, and swipe horizontally to change home pages. The
+calculator performs basic arithmetic, calendar dates and months are selectable,
+and the camera previews and saves photos to `Pictures/PhoneSimulator`.
 
 ## Hand Mouse
 
@@ -48,7 +62,7 @@ ongoing camera notification while tracking.
 
 ## Build
 
-The GitHub Actions workflow tests and builds both apps on pushes to `main`,
+The GitHub Actions workflow tests and builds all apps on pushes to `main`,
 uploads both APKs as workflow artifacts, and attaches them to a GitHub Release.
 To build locally, install JDK 17, Android SDK platform 35, and Gradle 8.10.2,
 then run:
