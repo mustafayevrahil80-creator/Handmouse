@@ -145,6 +145,27 @@ class HandCameraService : LifecycleService() {
         }
 
         fun point(index: Int) = HandPoint(landmarks[index].x(), landmarks[index].y())
+        val isPointing = HandControl.isIndexPointing(
+            wrist = point(WRIST),
+            indexMcp = point(INDEX_MCP),
+            indexTip = point(INDEX_TIP),
+            middleMcp = point(MIDDLE_MCP),
+            middleTip = point(MIDDLE_TIP),
+            ringMcp = point(RING_MCP),
+            ringTip = point(RING_TIP),
+            pinkyMcp = point(PINKY_MCP),
+            pinkyTip = point(PINKY_TIP)
+        )
+        if (!isPointing) {
+            pinching = false
+            HandAccessibilityService.hidePointer()
+            if (timestamp - lastStatusAt > STATUS_INTERVAL_MS) {
+                lastStatusAt = timestamp
+                setStatus("Show only your index finger to control the pointer.")
+            }
+            return
+        }
+
         val palmIndices = intArrayOf(INDEX_MCP, MIDDLE_MCP, RING_MCP, PINKY_MCP)
         val palmCenter = HandPoint(
             palmIndices.sumOf { point(it).x.toDouble() }.toFloat() / palmIndices.size,
@@ -209,6 +230,9 @@ class HandCameraService : LifecycleService() {
         private const val WRIST = 0
         private const val THUMB_TIP = 4
         private const val INDEX_TIP = 8
+        private const val MIDDLE_TIP = 12
+        private const val RING_TIP = 16
+        private const val PINKY_TIP = 20
         private const val INDEX_MCP = 5
         private const val MIDDLE_MCP = 9
         private const val RING_MCP = 13

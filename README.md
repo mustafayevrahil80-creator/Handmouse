@@ -24,9 +24,11 @@ at the same time.
    index finger to click once; separate them before pinching again.
 4. Use **Stop hand tracking** when finished.
 
-Keep your hand visible and palm facing the camera. The front-camera view is
-mirrored for intuitive left/right pointer movement. The pointer uses smoothing
-to reduce jitter; the selected camera resolution is shown in the status.
+Keep your hand visible and palm facing the camera. Point with your index finger
+and curl your other fingers; the pointer hides when this gesture is not visible.
+Moving the pointing finger left/right/up/down moves the pointer in the same
+direction. The pointer uses smoothing to reduce jitter; the selected camera
+resolution is shown in the status.
 
 ## Eye Mouse
 

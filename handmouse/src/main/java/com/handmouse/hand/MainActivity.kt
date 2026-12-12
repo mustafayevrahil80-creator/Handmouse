@@ -64,7 +64,7 @@ class MainActivity : android.app.Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "Move your hand to move the on-screen pointer. Pinch your thumb and index finger together to left-click."
+            text = "Show only your index finger to control the pointer. Move it left, right, up, or down. Pinch your thumb and index finger together to left-click."
             textSize = 17f
             setTextColor(Color.rgb(71, 85, 105))
             setPadding(0, dp(12), 0, dp(20))
@@ -85,7 +85,7 @@ class MainActivity : android.app.Activity() {
             HandAccessibilityService.hidePointer()
         }
         content.addView(TextView(this).apply {
-            text = "Position your phone so your hand is visible to the front camera. Keep your palm facing the camera. The model runs on this phone; no video is uploaded. Pinching triggers one click; release your fingers before pinching again."
+            text = "Position your phone so your hand is visible to the front camera. Point with your index finger and curl the other three fingers; the pointer hides when you open your hand. Pinching your thumb and index finger triggers one click; release before pinching again. Hand landmarks are processed on this phone."
             textSize = 14f
             setTextColor(Color.rgb(100, 116, 139))
             setPadding(0, dp(18), 0, 0)
