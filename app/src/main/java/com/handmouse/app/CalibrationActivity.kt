@@ -11,7 +11,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -46,13 +45,13 @@ class CalibrationActivity : Activity() {
             setTextColor(Color.WHITE)
             textSize = 20f
             gravity = Gravity.CENTER
-            text = "Follow the dot with your eyes"
+            text = "Look at the dot. It saves when your gaze settles."
         }
         val instructions = TextView(this).apply {
             setTextColor(Color.LTGRAY)
             textSize = 15f
             gravity = Gravity.CENTER
-            text = "Hold your gaze steady. Each point is sampled automatically. Keep your face still."
+            text = "No button or countdown: the camera captures a short steady gaze, then shows the next dot."
         }
         root.addView(prompt, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, dp(72), Gravity.TOP
@@ -91,7 +90,7 @@ class CalibrationActivity : Activity() {
             return
         }
         if (SystemClock.elapsedRealtime() < settleUntil) {
-            prompt.text = "Dot ${targetIndex + 1} of ${targets.size}: look at it and hold steady."
+            prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}."
             handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
             return
         }
@@ -101,18 +100,17 @@ class CalibrationActivity : Activity() {
             if (x.isFinite() && y.isFinite()) {
                 gazeSamples += x to y
                 lastSampleTime = timestamp
+                if (gazeSamples.size > SAMPLES_PER_TARGET) gazeSamples.removeAt(0)
             }
         }
-        prompt.text = "Dot ${targetIndex + 1} of ${targets.size}: steady samples ${gazeSamples.size}/$SAMPLES_PER_TARGET"
         if (gazeSamples.size < SAMPLES_PER_TARGET) {
+            prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}. Camera is finding your gaze."
             handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
             return
         }
         val gaze = EyeControl.stableGaze(gazeSamples)
         if (gaze == null) {
-            gazeSamples.clear()
-            settleUntil = SystemClock.elapsedRealtime() + RETRY_SETTLE_MS
-            prompt.text = "Your gaze moved. Keep looking at the dot while it retries."
+            prompt.text = "Keep looking at dot ${targetIndex + 1}. Saving as soon as your gaze settles."
             handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
             return
         }
@@ -156,12 +154,13 @@ class CalibrationActivity : Activity() {
         val (x, y) = targets[targetIndex]
         marker.x = root.width * x - marker.width / 2f
         marker.y = root.height * y - marker.height / 2f
+        prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}. It saves when your gaze settles."
     }
 
     private fun beginSampling() {
         gazeSamples.clear()
         lastSampleTime = 0L
-        settleUntil = SystemClock.elapsedRealtime() + SETTLE_TIME_MS
+        settleUntil = SystemClock.elapsedRealtime() + DOT_TRANSITION_MS
         handler.removeCallbacks(sampleTarget)
         handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
     }
@@ -187,10 +186,9 @@ class CalibrationActivity : Activity() {
     }
 
     companion object {
-        private const val SAMPLES_PER_TARGET = 10
-        private const val SAMPLE_INTERVAL_MS = 100L
-        private const val SETTLE_TIME_MS = 700L
-        private const val RETRY_SETTLE_MS = 500L
+        private const val SAMPLES_PER_TARGET = 6
+        private const val SAMPLE_INTERVAL_MS = 50L
+        private const val DOT_TRANSITION_MS = 200L
         private const val MAX_CALIBRATION_ERROR_RATIO = 0.18f
     }
 }

@@ -16,9 +16,9 @@ Android may ask you to allow installation from your browser or file manager.
 1. In Eye Mouse, open Android Accessibility settings and enable **Eye Mouse
    pointer and click**.
 2. Return to the app and tap **Start eye tracking**. Allow camera access.
-3. Tap **Calibrate gaze** and follow all nine dots with your eyes. Keep your
-   head steady while each dot collects multiple samples; it retries a point if
-   your gaze is moving too much.
+3. Tap **Calibrate gaze** and look at each of the nine dots. The camera saves a
+   dot as soon as it sees a short steady gaze and advances automatically; no
+   button press or countdown is required.
 4. Return to the screen you want to control. Look to move the pointer; wink
    your left eye twice to tap. Use **Stop eye tracking** when finished.
 

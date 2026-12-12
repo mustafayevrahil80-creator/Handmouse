@@ -51,7 +51,9 @@ internal object EyeControl {
     }
 
     fun stableGaze(samples: List<Pair<Float, Float>>): Pair<Float, Float>? {
-        if (samples.size < 8 || samples.any { !it.first.isFinite() || !it.second.isFinite() }) return null
+        if (samples.size < MIN_STABLE_GAZE_SAMPLES ||
+            samples.any { !it.first.isFinite() || !it.second.isFinite() }
+        ) return null
         val centerX = samples.map { it.first }.sorted().let { it[it.size / 2] }
         val centerY = samples.map { it.second }.sorted().let { it[it.size / 2] }
         val deviationX = sqrt(samples.sumOf { ((it.first - centerX) * (it.first - centerX)).toDouble() } / samples.size)
@@ -82,6 +84,7 @@ internal object EyeControl {
     }
 
     private const val MAX_CALIBRATION_JITTER = 0.035
+    private const val MIN_STABLE_GAZE_SAMPLES = 6
 }
 
 internal data class CalibrationPoint(

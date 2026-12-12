@@ -46,6 +46,7 @@ class EyeControlTest {
             (0.30f + index * 0.05f) to (0.30f + index * 0.04f)
         }
 
+        assertNotNull(EyeControl.stableGaze(steady.take(6)))
         assertEquals(0.50f, EyeControl.stableGaze(steady)!!.first, 0.01f)
         assertNull(EyeControl.stableGaze(moving))
     }
