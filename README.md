@@ -1,55 +1,61 @@
-# Eye Mouse for Android
+# Eye Mouse and Hand Mouse for Android
 
-Eye Mouse lets you move an on-screen pointer with your eyes and tap by winking
-your left eye twice. It uses the front camera and on-device MediaPipe face
-landmarks; five-point calibration maps your gaze to the screen.
+This project publishes two separate Android apps:
+
+- **Eye Mouse** moves an on-screen pointer with your eyes and taps after two
+  left-eye winks.
+- **Hand Mouse** moves the pointer with your hand and clicks when you pinch
+  your thumb and index finger together.
 
 ## Install
 
-Download the latest `app-debug.apk` from the
-[Releases page](https://github.com/mustafayevrahil80-creator/Handmouse/releases),
-install it on an Android phone (Android 8.0 or later), and open **Eye Mouse**.
-Android may ask you to allow installation from your browser or file manager.
+Download either **eye-mouse.apk** or **hand-mouse.apk** from the
+[Releases page](https://github.com/mustafayevrahil80-creator/Handmouse/releases).
+Install the selected APK (Android 8.0 or later); Android may ask you to allow
+installation from your browser or file manager. The two apps can be installed
+at the same time.
 
-## First use
+## Hand Mouse
 
-1. In Eye Mouse, open Android Accessibility settings and enable **Eye Mouse
-   pointer and click**.
-2. Return to the app and tap **Start eye tracking**. Allow camera access.
-3. Tap **Calibrate gaze** and look at each of the nine dots. The camera saves a
-   dot as soon as it sees a short steady gaze and advances automatically; no
-   button press or countdown is required.
-4. Return to the screen you want to control. Look to move the pointer; wink
-   your left eye twice to tap. Use **Stop eye tracking** when finished.
+1. Open **Hand Mouse**, enable **Hand Mouse pointer and click** in Android
+   Accessibility settings, and allow camera access.
+2. Tap **Start hand tracking** and show one open hand to the front camera.
+3. Move your hand left/right/up/down to move the pointer. Touch your thumb and
+   index finger to click once; separate them before pinching again.
+4. Use **Stop hand tracking** when finished.
 
-The phone must remain facing you, with your face visible and reasonably well
-lit. Calibration can be repeated if pointer placement is inaccurate. Blink
-detection relies on the face model identifying a left-eye wink rather than a
-two-eye blink; individual results can vary across phones and users.
-The tracker requests a 4K front-camera analysis stream when the device supports
-it, falling back to the closest supported resolution. The app throttles analysis
-to keep high-resolution tracking from overwhelming the phone; the current
-camera resolution appears in the status message.
+Keep your hand visible and palm facing the camera. The front-camera view is
+mirrored for intuitive left/right pointer movement. The pointer uses smoothing
+to reduce jitter; the selected camera resolution is shown in the status.
+
+## Eye Mouse
+
+1. Enable **Eye Mouse pointer and click** in Android Accessibility settings.
+2. Start eye tracking and allow camera access.
+3. Calibrate gaze by following all nine on-screen dots. It automatically saves
+   each dot when the camera sees a short steady gaze.
+4. Look to move the pointer and wink the left eye twice to tap.
 
 ## Privacy and permissions
 
-The camera is used only while tracking is active. Face landmarks and gaze
-coordinates are processed on-device; camera frames are not uploaded or stored.
-The accessibility service is used to draw the pointer and dispatch taps. It
-does not inspect screen text or content. Android displays an ongoing camera
-notification while tracking.
+Each app uses the front camera only while tracking. Hand/face landmarks are
+processed on-device; camera frames are not uploaded or stored. Each app has an
+independent accessibility service used only to draw its pointer and dispatch
+clicks; it does not inspect screen text or content. Android displays an
+ongoing camera notification while tracking.
 
 ## Build
 
-The GitHub Actions workflow builds a debug APK on pushes to `main`, uploads it
-as a workflow artifact, and attaches it to a GitHub Release. To build locally,
-install JDK 17, Android SDK platform 35, and Gradle 8.10.2, then run:
+The GitHub Actions workflow tests and builds both apps on pushes to `main`,
+uploads both APKs as workflow artifacts, and attaches them to a GitHub Release.
+To build locally, install JDK 17, Android SDK platform 35, and Gradle 8.10.2,
+then run:
 
 ```sh
 gradle --no-daemon assembleDebug
 ```
 
-The face landmark model is bundled in `app/src/main/assets/face_landmarker.task`
-so inference works without downloading a model at runtime.
-The model is from the MediaPipe Face Landmarker project; see the
+The face and hand landmark models are bundled in `app/src/main/assets` and
+`handmouse/src/main/assets`, respectively, so inference works without model
+downloads at runtime. Both use MediaPipe models; see the
 [MediaPipe license](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE).

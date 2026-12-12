@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Handmouse"
-include(":app")
+include(":app", ":handmouse")

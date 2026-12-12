@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Hand Mouse</string>
+    <string name="accessibility_service_name">Hand Mouse pointer and click</string>
+    <string name="accessibility_description">Shows a pointer controlled by your hand and taps when you pinch your thumb and index finger.</string>
+</resources>
