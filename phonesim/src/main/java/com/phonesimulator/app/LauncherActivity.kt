@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -27,8 +28,7 @@ import android.widget.Toast
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
@@ -44,8 +44,7 @@ class LauncherActivity : Activity() {
     private var controlCenterPreviousApp: String? = null
     private var controlCenterPreviousPage = 0
     private var homePage = 0
-    private var cameraProvider: ProcessCameraProvider? = null
-    private var imageCapture: ImageCapture? = null
+    private var cameraController: LifecycleCameraController? = null
     private var selectedDate = Calendar.getInstance()
     private var calendarSelectionLabel: TextView? = null
     private var calendarMonthLabel: TextView? = null
@@ -98,7 +97,7 @@ class LauncherActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(clockUpdater)
-        cameraProvider?.unbindAll()
+        cameraController?.unbind()
         super.onDestroy()
     }
 
@@ -144,8 +143,8 @@ class LauncherActivity : Activity() {
     private fun renderHome() {
         currentApp = null
         controlCenterOpen = false
-        cameraProvider?.unbindAll()
-        imageCapture = null
+        cameraController?.unbind()
+        cameraController = null
         root.removeAllViews()
         root.background = wallpaper()
         val page = LinearLayout(this).apply {
@@ -282,7 +281,8 @@ class LauncherActivity : Activity() {
     }
 
     private fun openApp(name: String) {
-        cameraProvider?.unbindAll()
+        cameraController?.unbind()
+        cameraController = null
         currentApp = name
         root.removeAllViews()
         root.background = Color.rgb(245, 245, 250).toDrawable()
@@ -755,29 +755,21 @@ class LauncherActivity : Activity() {
     }
 
     private fun startCamera(previewView: PreviewView) {
-        val providerFuture = ProcessCameraProvider.getInstance(this)
-        providerFuture.addListener({
-            if (currentApp != "Camera") return@addListener
-            try {
-                val provider = providerFuture.get()
-                cameraProvider = provider
-                val preview = Preview.Builder().build().also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
-                provider.unbindAll()
-                val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .build()
-                imageCapture = capture
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
-            } catch (error: Exception) {
-                Toast.makeText(this, "Camera could not start: ${error.message}", Toast.LENGTH_LONG).show()
+        if (currentApp != "Camera") return
+        try {
+            val controller = LifecycleCameraController(this).apply {
+                cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
             }
-        }, ContextCompat.getMainExecutor(this))
+            cameraController = controller
+            previewView.controller = controller
+            controller.bindToLifecycle(this)
+        } catch (error: Exception) {
+            Toast.makeText(this, "Camera could not start: ${error.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun takePhoto() {
-        val capture = imageCapture ?: run {
+        val controller = cameraController ?: run {
             Toast.makeText(this, "Camera is still starting.", Toast.LENGTH_SHORT).show()
             return
         }
@@ -791,7 +783,7 @@ class LauncherActivity : Activity() {
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             values
         ).build()
-        capture.takePicture(output, ContextCompat.getMainExecutor(this),
+        controller.takePicture(output, ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                     Toast.makeText(this@LauncherActivity, "Photo saved to Pictures/PhoneSimulator", Toast.LENGTH_LONG).show()
@@ -933,8 +925,8 @@ class LauncherActivity : Activity() {
         if (!controlCenterOpen) {
             controlCenterPreviousApp = currentApp
             controlCenterPreviousPage = homePage
-            cameraProvider?.unbindAll()
-            imageCapture = null
+            cameraController?.unbind()
+            cameraController = null
         }
         controlCenterOpen = true
         root.removeAllViews()
@@ -1071,8 +1063,8 @@ class LauncherActivity : Activity() {
     }
 
     private fun goHome() {
-        cameraProvider?.unbindAll()
-        imageCapture = null
+        cameraController?.unbind()
+        cameraController = null
         currentApp = null
         renderHome()
     }
