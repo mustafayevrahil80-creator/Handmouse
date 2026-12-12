@@ -1,7 +1,6 @@
 package com.phonesimulator.app
 
 import android.Manifest
-import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -26,6 +25,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -51,6 +51,7 @@ class LauncherActivity : ComponentActivity() {
     private var calendarMonthLabel: TextView? = null
     private var statusClock: TextView? = null
     private var homeClock: TextView? = null
+    private lateinit var cameraPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
     private var calculatorDisplay: TextView? = null
     private var calculatorValue = 0.0
     private var calculatorPendingOperation: String? = null
@@ -75,6 +76,10 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cameraPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+            ::onCameraPermissionResult
+        )
         window.setFlags(
             WindowManager.LayoutParams.FLAG_FULLSCREEN,
             WindowManager.LayoutParams.FLAG_FULLSCREEN
@@ -743,7 +748,7 @@ class LauncherActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera(preview)
         } else {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             content.addView(TextView(this).apply {
                 text = "Allow camera access to use the camera."
                 textSize = 17f
@@ -795,23 +800,16 @@ class LauncherActivity : ComponentActivity() {
             })
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CAMERA) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && currentApp == "Camera") {
-                val body = root.getChildAt(0) as? ViewGroup
-                val content = body?.getChildAt(1) as? FrameLayout
-                val preview = (0 until (content?.childCount ?: 0))
-                    .mapNotNull { content?.getChildAt(it) as? PreviewView }
-                    .firstOrNull()
-                if (preview != null) startCamera(preview) else openApp("Camera")
-            } else {
-                Toast.makeText(this, "Camera permission is needed for the camera app.", Toast.LENGTH_LONG).show()
-            }
+    private fun onCameraPermissionResult(granted: Boolean) {
+        if (granted && currentApp == "Camera") {
+            val body = root.getChildAt(0) as? ViewGroup
+            val content = body?.getChildAt(1) as? FrameLayout
+            val preview = (0 until (content?.childCount ?: 0))
+                .mapNotNull { content?.getChildAt(it) as? PreviewView }
+                .firstOrNull()
+            if (preview != null) startCamera(preview) else openApp("Camera")
+        } else if (!granted) {
+            Toast.makeText(this, "Camera permission is needed for the camera app.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1141,7 +1139,6 @@ class LauncherActivity : ComponentActivity() {
     )
 
     companion object {
-        private const val REQUEST_CAMERA = 61
         private const val REQUEST_AUDIO = 62
         private const val CLOCK_REFRESH_MS = 15_000L
         private val ACCENT = Color.rgb(79, 70, 229)
