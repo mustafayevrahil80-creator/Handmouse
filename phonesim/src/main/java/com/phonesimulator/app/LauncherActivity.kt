@@ -6,6 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -32,6 +37,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import android.view.animation.DecelerateInterpolator
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -45,6 +51,7 @@ class LauncherActivity : ComponentActivity() {
     private var controlCenterPreviousApp: String? = null
     private var controlCenterPreviousPage = 0
     private var homePage = 0
+    private var homeTransitionRunning = false
     private var cameraController: LifecycleCameraController? = null
     private var selectedDate = Calendar.getInstance()
     private var calendarSelectionLabel: TextView? = null
@@ -112,8 +119,7 @@ class LauncherActivity : ComponentActivity() {
             controlCenterOpen -> closeControlCenter()
             currentApp != null -> goHome()
             homePage != 0 -> {
-                homePage = 0
-                renderHome()
+                changeHomePage(0, 1)
             }
             else -> super.onBackPressed()
         }
@@ -133,20 +139,46 @@ class LauncherActivity : ComponentActivity() {
         }
         if (downY > root.height - dp(80) && dy < -dp(60)) {
             if (currentApp != null) goHome() else {
-                homePage = 0
-                renderHome()
+                changeHomePage(0, 1)
             }
             return true
         }
         if (currentApp == null && abs(dx) > dp(70) && abs(dx) > abs(dy)) {
-            homePage = if (dx < 0) 1 else 0
-            renderHome()
+            changeHomePage(if (dx < 0) 1 else 0, if (dx < 0) -1 else 1)
             return true
         }
         return false
     }
 
-    private fun renderHome() {
+    private fun changeHomePage(nextPage: Int, direction: Int) {
+        if (homeTransitionRunning || nextPage == homePage) return
+        val oldPage = root.getChildAt(0) ?: return
+        homeTransitionRunning = true
+        val width = root.width.toFloat().coerceAtLeast(1f)
+        oldPage.animate()
+            .translationX(-direction * width * 0.28f)
+            .alpha(0.75f)
+            .setDuration(PAGE_OUT_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                if (isFinishing || isDestroyed) return@withEndAction
+                homePage = nextPage
+                renderHome(animate = false)
+                val newPage = root.getChildAt(0) ?: return@withEndAction
+                newPage.translationX = direction * width * 0.28f
+                newPage.alpha = 0.75f
+                newPage.animate()
+                    .translationX(0f)
+                    .alpha(1f)
+                    .setDuration(PAGE_IN_MS)
+                    .setInterpolator(DecelerateInterpolator(1.4f))
+                    .withEndAction { homeTransitionRunning = false }
+                    .start()
+            }
+            .start()
+    }
+
+    private fun renderHome(animate: Boolean = true) {
         currentApp = null
         controlCenterOpen = false
         cameraController?.unbind()
@@ -194,19 +226,19 @@ class LauncherActivity : ComponentActivity() {
         })
 
         val icons = if (homePage == 0) listOf(
-            AppIcon("Camera", "◉", 0xFF475569.toInt()),
-            AppIcon("Calendar", "12", 0xFFEF4444.toInt()),
-            AppIcon("Calculator", "+", 0xFF334155.toInt()),
-            AppIcon("Settings", "⚙", 0xFF64748B.toInt()),
-            AppIcon("Photos", "✿", 0xFFEC4899.toInt()),
-            AppIcon("Messages", "•••", 0xFF22C55E.toInt()),
-            AppIcon("Music", "♪", 0xFF8B5CF6.toInt()),
-            AppIcon("Maps", "↗", 0xFF0EA5E9.toInt())
+            AppIcon("Camera", "◉", 0xFF7C828B.toInt()),
+            calendarIcon(),
+            AppIcon("Calculator", "+", 0xFFE7E7EA.toInt(), 0xFF50525A.toInt()),
+            AppIcon("Settings", "⚙", 0xFFE8E8EC.toInt(), 0xFF737681.toInt()),
+            AppIcon("Photos", "✿", 0xFFF6F4F8.toInt(), 0xFFCE55AA.toInt()),
+            AppIcon("Messages", "•••", 0xFF27C76F.toInt()),
+            AppIcon("Music", "♪", 0xFF26272B.toInt(), 0xFF5BE18A.toInt()),
+            AppIcon("Maps", "⌖", 0xFFF1F1F4.toInt(), 0xFFE85B53.toInt())
         ) else listOf(
-            AppIcon("Weather", "☼", 0xFF38BDF8.toInt()),
-            AppIcon("Notes", "▤", 0xFFFBBF24.toInt()),
-            AppIcon("Clock", "◷", 0xFF334155.toInt()),
-            AppIcon("Files", "▣", 0xFF3B82F6.toInt())
+            AppIcon("Weather", "☼", 0xFF77C9F5.toInt()),
+            AppIcon("Notes", "≡", 0xFFF6F5F2.toInt(), 0xFF77777A.toInt()),
+            AppIcon("Clock", "◷", 0xFFF5F5F5.toInt(), 0xFF3F4148.toInt()),
+            AppIcon("Files", "▱", 0xFFF4F5F8.toInt(), 0xFF4A9DDB.toInt())
         )
         val grid = GridLayout(this).apply {
             columnCount = 4
@@ -234,43 +266,54 @@ class LauncherActivity : ComponentActivity() {
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         listOf(
-            AppIcon("Phone", "☎", 0xFF22C55E.toInt()),
-            AppIcon("Messages", "•••", 0xFF10B981.toInt()),
-            AppIcon("Calendar", "12", 0xFFEF4444.toInt()),
-            AppIcon("Camera", "◉", 0xFF475569.toInt())
+            AppIcon("Phone", "☎", 0xFF36C86A.toInt()),
+            AppIcon("Messages", "•••", 0xFF20C76B.toInt()),
+            calendarIcon(),
+            AppIcon("Camera", "◉", 0xFF7C828B.toInt())
         ).forEach { icon ->
             dock.addView(iconTile(icon, showLabel = false), LinearLayout.LayoutParams(0, dp(70), 1f))
         }
         page.addView(dock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(16) })
-        page.addView(TextView(this).apply {
-            text = "●   ●"
+        val pageDots = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            textSize = 12f
-            setTextColor(Color.WHITE)
-        })
+            orientation = LinearLayout.HORIZONTAL
+        }
+        repeat(2) { index ->
+            pageDots.addView(View(this).apply {
+                background = rounded(
+                    if (index == homePage) Color.WHITE else Color.argb(110, 255, 255, 255),
+                    dp(6)
+                )
+            }, LinearLayout.LayoutParams(dp(6), dp(6)).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+        }
+        page.addView(pageDots)
         addHomeIndicator(page)
-        animateIn(page)
+        if (animate) animateIn(page)
     }
 
     private fun iconTile(icon: AppIcon, showLabel: Boolean = true): View {
+        lateinit var glyph: GlossyIconView
         val item = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setOnClickListener { openApp(icon.name) }
+            setOnClickListener {
+                val location = IntArray(2)
+                val rootLocation = IntArray(2)
+                glyph.getLocationOnScreen(location)
+                root.getLocationOnScreen(rootLocation)
+                openApp(
+                    icon.name,
+                    location[0] - rootLocation[0] + glyph.width / 2f,
+                    location[1] - rootLocation[1] + glyph.height / 2f,
+                    glyph.width.toFloat()
+                )
+            }
         }
-        val glyph = TextView(this).apply {
-            text = icon.glyph
-            textSize = if (icon.glyph.length > 2) 20f else 29f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(icon.color, blend(icon.color, Color.WHITE, 0.20f))
-            ).apply { cornerRadius = dp(18).toFloat() }
-            elevation = dp(4).toFloat()
-        }
+        glyph = GlossyIconView(this, icon)
         item.addView(glyph, LinearLayout.LayoutParams(dp(58), dp(58)))
         if (showLabel) {
             item.addView(TextView(this).apply {
@@ -286,7 +329,12 @@ class LauncherActivity : ComponentActivity() {
         return item
     }
 
-    private fun openApp(name: String) {
+    private fun openApp(
+        name: String,
+        originX: Float = root.width / 2f,
+        originY: Float = root.height / 2f,
+        originSize: Float = dp(58).toFloat()
+    ) {
         cameraController?.unbind()
         cameraController = null
         currentApp = name
@@ -333,7 +381,23 @@ class LauncherActivity : ComponentActivity() {
             else -> buildSimpleApp(body, name)
         }
         addHomeIndicator(screen)
-        animateIn(screen)
+        screen.alpha = 0.45f
+        screen.pivotX = originX
+        screen.pivotY = originY
+        val initialScale = (originSize / root.width.coerceAtLeast(1)).coerceIn(0.08f, 0.2f)
+        screen.scaleX = initialScale
+        screen.scaleY = initialScale
+        screen.post {
+            screen.pivotX = originX.coerceIn(0f, screen.width.toFloat())
+            screen.pivotY = originY.coerceIn(0f, screen.height.toFloat())
+            screen.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(APP_OPEN_MS)
+                .setInterpolator(DecelerateInterpolator(1.7f))
+                .start()
+        }
     }
 
     private fun buildCalculator(parent: FrameLayout) {
@@ -1064,8 +1128,34 @@ class LauncherActivity : ComponentActivity() {
     private fun goHome() {
         cameraController?.unbind()
         cameraController = null
-        currentApp = null
-        renderHome()
+        val screen = root.getChildAt(0)
+        if (screen == null || currentApp == null) {
+            renderHome()
+            return
+        }
+        screen.animate().cancel()
+        screen.animate()
+            .scaleX(0.9f)
+            .scaleY(0.9f)
+            .alpha(0f)
+            .setDuration(APP_CLOSE_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                if (isFinishing || isDestroyed) return@withEndAction
+                renderHome(animate = false)
+                val home = root.getChildAt(0) ?: return@withEndAction
+                home.alpha = 0.6f
+                home.scaleX = 0.96f
+                home.scaleY = 0.96f
+                home.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(APP_CLOSE_MS)
+                    .setInterpolator(DecelerateInterpolator(1.4f))
+                    .start()
+            }
+            .start()
     }
 
     private fun animateIn(view: View) {
@@ -1081,7 +1171,7 @@ class LauncherActivity : ComponentActivity() {
 
     private fun wallpaper() = GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
-        intArrayOf(Color.rgb(72, 131, 168), Color.rgb(94, 95, 169), Color.rgb(32, 55, 101))
+        intArrayOf(Color.rgb(30, 43, 61), Color.rgb(87, 100, 133), Color.rgb(21, 28, 48))
     )
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
@@ -1130,7 +1220,150 @@ class LauncherActivity : ComponentActivity() {
     private fun Int.toDrawable(): android.graphics.drawable.Drawable =
         android.graphics.drawable.ColorDrawable(this)
 
-    private data class AppIcon(val name: String, val glyph: String, val color: Int)
+    private fun calendarIcon() = AppIcon(
+        "Calendar",
+        Calendar.getInstance().get(Calendar.DAY_OF_MONTH).toString(),
+        Color.rgb(245, 245, 247),
+        Color.rgb(38, 40, 46)
+    )
+
+    private inner class GlossyIconView(context: Context, private val icon: AppIcon) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val iconBounds = RectF()
+        private val iconPath = Path()
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val size = minOf(width, height).toFloat()
+            if (size <= 0f) return
+            val left = (width - size) / 2f
+            val top = (height - size) / 2f
+            iconBounds.set(left, top, left + size, top + size)
+            val radius = size * 0.24f
+            paint.shader = LinearGradient(
+                left, top, left + size * 0.2f, top + size,
+                blend(icon.color, Color.WHITE, 0.12f),
+                blend(icon.color, Color.BLACK, 0.12f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(iconBounds, radius, radius, paint)
+            paint.shader = null
+
+            iconPath.reset()
+            iconPath.addRoundRect(iconBounds, radius, radius, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(iconPath)
+            drawArtwork(canvas, size, left, top)
+            paint.shader = LinearGradient(
+                left, top, left, top + size * 0.72f,
+                intArrayOf(Color.argb(110, 255, 255, 255), Color.argb(0, 255, 255, 255)),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(left, top, left + size, top + size * 0.72f, paint)
+            paint.shader = null
+            canvas.restore()
+
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = size * 0.025f
+            paint.color = Color.argb(100, 255, 255, 255)
+            canvas.drawRoundRect(iconBounds, radius, radius, paint)
+            paint.style = Paint.Style.FILL
+        }
+
+        private fun drawArtwork(canvas: android.graphics.Canvas, size: Float, left: Float, top: Float) {
+            val centerX = left + size / 2f
+            val centerY = top + size / 2f
+            paint.color = icon.glyphColor
+            paint.textAlign = Paint.Align.CENTER
+            paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+            when (icon.name) {
+                "Calendar" -> {
+                    paint.color = Color.rgb(214, 47, 57)
+                    paint.textSize = size * 0.22f
+                    canvas.drawText(
+                        SimpleDateFormat("EEE", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault()),
+                        centerX, top + size * 0.37f, paint
+                    )
+                    paint.color = Color.rgb(40, 42, 48)
+                    paint.textSize = size * 0.48f
+                    paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+                    canvas.drawText(icon.glyph, centerX, top + size * 0.8f, paint)
+                }
+                "Notes" -> {
+                    paint.color = Color.rgb(247, 204, 67)
+                    canvas.drawRect(left, top, left + size, top + size * 0.2f, paint)
+                    paint.color = Color.rgb(163, 164, 167)
+                    paint.strokeWidth = size * 0.025f
+                    for (line in 0..2) {
+                        val y = top + size * (0.43f + line * 0.17f)
+                        canvas.drawLine(left + size * 0.18f, y, left + size * 0.82f, y, paint)
+                    }
+                }
+                "Calculator" -> {
+                    paint.color = Color.rgb(43, 45, 50)
+                    canvas.drawRoundRect(
+                        left + size * 0.12f, top + size * 0.12f,
+                        left + size * 0.88f, top + size * 0.88f,
+                        size * 0.12f, size * 0.12f, paint
+                    )
+                    paint.color = Color.WHITE
+                    paint.textSize = size * 0.25f
+                    canvas.drawText("123", centerX, top + size * 0.38f, paint)
+                    paint.color = Color.rgb(242, 154, 50)
+                    for (row in 0..1) for (column in 0..2) {
+                        canvas.drawCircle(
+                            left + size * (0.28f + column * 0.22f),
+                            top + size * (0.57f + row * 0.19f),
+                            size * 0.055f,
+                            paint
+                        )
+                    }
+                }
+                "Camera" -> {
+                    paint.color = Color.rgb(45, 49, 56)
+                    canvas.drawCircle(centerX, centerY, size * 0.32f, paint)
+                    paint.color = Color.rgb(128, 143, 160)
+                    canvas.drawCircle(centerX, centerY, size * 0.23f, paint)
+                    paint.color = Color.rgb(33, 38, 46)
+                    canvas.drawCircle(centerX, centerY, size * 0.15f, paint)
+                    paint.color = Color.argb(190, 255, 255, 255)
+                    canvas.drawCircle(centerX - size * 0.07f, centerY - size * 0.08f, size * 0.035f, paint)
+                }
+                "Photos" -> {
+                    val colors = intArrayOf(
+                        Color.rgb(240, 83, 92), Color.rgb(245, 164, 61),
+                        Color.rgb(245, 205, 72), Color.rgb(65, 184, 132),
+                        Color.rgb(69, 149, 229), Color.rgb(155, 95, 220)
+                    )
+                    for (index in colors.indices) {
+                        val angle = Math.toRadians(index * 60.0)
+                        paint.color = colors[index]
+                        canvas.drawCircle(
+                            centerX + kotlin.math.cos(angle).toFloat() * size * 0.17f,
+                            centerY + kotlin.math.sin(angle).toFloat() * size * 0.17f,
+                            size * 0.12f,
+                            paint
+                        )
+                    }
+                    paint.color = Color.WHITE
+                    canvas.drawCircle(centerX, centerY, size * 0.08f, paint)
+                }
+                else -> {
+                    paint.textSize = size * 0.5f
+                    canvas.drawText(icon.glyph, centerX, centerY + size * 0.18f, paint)
+                }
+            }
+        }
+    }
+
+    private data class AppIcon(
+        val name: String,
+        val glyph: String,
+        val color: Int,
+        val glyphColor: Int = Color.WHITE
+    )
     private data class ControlItem(
         val label: String,
         val glyph: String,
@@ -1141,6 +1374,10 @@ class LauncherActivity : ComponentActivity() {
     companion object {
         private const val REQUEST_AUDIO = 62
         private const val CLOCK_REFRESH_MS = 15_000L
+        private const val PAGE_OUT_MS = 150L
+        private const val PAGE_IN_MS = 220L
+        private const val APP_OPEN_MS = 360L
+        private const val APP_CLOSE_MS = 250L
         private val ACCENT = Color.rgb(79, 70, 229)
     }
 }
