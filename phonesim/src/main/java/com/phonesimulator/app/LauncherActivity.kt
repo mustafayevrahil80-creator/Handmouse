@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -37,7 +38,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-class LauncherActivity : Activity() {
+class LauncherActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private var currentApp: String? = null
     private var controlCenterOpen = false
