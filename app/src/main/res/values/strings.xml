@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Eye Mouse</string>
+    <string name="accessibility_service_name">Eye Mouse pointer and click</string>
+    <string name="accessibility_description">Shows an eye-controlled pointer and taps the screen after two left-eye winks.</string>
+</resources>
