@@ -13,7 +13,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
-import com.google.mediapipe.framework.image.MediaImageBuilder
+import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -86,12 +86,26 @@ class CameraService : LifecycleService() {
     }
 
     private fun analyze(proxy: ImageProxy) {
-        val mediaImage = proxy.image
-        if (mediaImage == null) {
+        try {
+            val bitmap = proxy.toBitmap()
+            try {
+                val image = BitmapImageBuilder(bitmap).build()
+                try {
+                    analyzeImage(proxy, image)
+                } finally {
+                    image.close()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (error: Exception) {
+            setStatus("Eye tracking paused: ${error.message ?: "frame processing failed"}")
+        } finally {
             proxy.close()
-            return
         }
-        val image = MediaImageBuilder(mediaImage).build()
+    }
+
+    private fun analyzeImage(proxy: ImageProxy, image: com.google.mediapipe.framework.image.MPImage) {
         try {
             val now = SystemClock.elapsedRealtime()
             val result = landmarker?.detectForVideo(
@@ -147,9 +161,6 @@ class CameraService : LifecycleService() {
             }
         } catch (error: Exception) {
             setStatus("Eye tracking paused: ${error.message ?: "frame processing failed"}")
-        } finally {
-            image.close()
-            proxy.close()
         }
     }
 

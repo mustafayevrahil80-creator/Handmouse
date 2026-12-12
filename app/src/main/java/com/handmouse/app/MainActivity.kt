@@ -65,7 +65,7 @@ class MainActivity : android.app.Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "Move the pointer by looking around. Wink your left eye twice to tap. Gaze calibration helps match your eyes to your screen."
+            text = "Move the visible pointer by looking around. It follows your gaze as a rough preview before calibration. Wink your left eye twice to tap after calibration."
             textSize = 16f
             setTextColor(Color.rgb(75, 85, 99))
             setPadding(0, dp(12), 0, dp(20))

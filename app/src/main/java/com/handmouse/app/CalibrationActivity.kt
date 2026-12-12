@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -24,6 +26,8 @@ class CalibrationActivity : Activity() {
     private lateinit var prompt: TextView
     private lateinit var capture: Button
     private var targetIndex = 0
+    private val handler = Handler(Looper.getMainLooper())
+    private val autoCapture = Runnable { capturePoint() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,7 +44,7 @@ class CalibrationActivity : Activity() {
             text = "Look at the dot, then tap Capture"
         }
         capture = Button(this).apply {
-            text = "Capture gaze"
+            text = "Capture now"
             setOnClickListener { capturePoint() }
         }
         root.addView(prompt, FrameLayout.LayoutParams(
@@ -52,10 +56,14 @@ class CalibrationActivity : Activity() {
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         ).apply { bottomMargin = dp(16) })
         setContentView(root)
-        root.post { placeTarget() }
+        root.post {
+            placeTarget()
+            scheduleCapture()
+        }
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(autoCapture)
         getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("calibrating", false)
             .apply()
@@ -66,7 +74,8 @@ class CalibrationActivity : Activity() {
         val prefs = getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE)
         val age = SystemClock.elapsedRealtime() - prefs.getLong(EyeControl.GAZE_TIME, 0L)
         if (age > 1500L) {
-            Toast.makeText(this, "No face detected. Check the camera and lighting.", Toast.LENGTH_LONG).show()
+            prompt.text = "Looking for your face. Keep the camera on and face visible."
+            handler.postDelayed(autoCapture, 700L)
             return
         }
         val location = IntArray(2)
@@ -94,8 +103,8 @@ class CalibrationActivity : Activity() {
             Toast.makeText(this, "Calibration saved. Double-wink your left eye to tap.", Toast.LENGTH_LONG).show()
             finish()
         } else {
-            prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}, then tap Capture"
             placeTarget()
+            scheduleCapture()
         }
     }
 
@@ -104,7 +113,12 @@ class CalibrationActivity : Activity() {
         val (x, y) = targets[targetIndex]
         marker.x = root.width * x - marker.width / 2f
         marker.y = root.height * y - marker.height / 2f
-        prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}, then tap Capture"
+        prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size} and hold. It captures automatically."
+    }
+
+    private fun scheduleCapture() {
+        handler.removeCallbacks(autoCapture)
+        handler.postDelayed(autoCapture, 2000L)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

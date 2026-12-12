@@ -65,11 +65,14 @@ class EyeAccessibilityService : AccessibilityService() {
 
     private fun updateGaze(gazeX: Float, gazeY: Float, leftWink: Boolean) {
         val prefs = getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean("calibrating", false)) return
-        val coefficients = EyeControl.calibration(this)
-        if (coefficients == null) return
-        val screenX = coefficients[0] * gazeX + coefficients[1] * gazeY + coefficients[2]
-        val screenY = coefficients[3] * gazeX + coefficients[4] * gazeY + coefficients[5]
+        val calibrating = prefs.getBoolean("calibrating", false)
+        val coefficients = if (calibrating) null else EyeControl.calibration(this)
+        val screenWidth = resources.displayMetrics.widthPixels.toFloat()
+        val screenHeight = resources.displayMetrics.heightPixels.toFloat()
+        val screenX = coefficients?.let { it[0] * gazeX + it[1] * gazeY + it[2] }
+            ?: ((gazeX - 0.20f) / 0.60f).coerceIn(0f, 1f) * screenWidth
+        val screenY = coefficients?.let { it[3] * gazeX + it[4] * gazeY + it[5] }
+            ?: ((gazeY - 0.20f) / 0.60f).coerceIn(0f, 1f) * screenHeight
         if (!screenX.isFinite() || !screenY.isFinite()) return
         mainHandler.post {
             val maxX = resources.displayMetrics.widthPixels - dp(36)
@@ -86,7 +89,9 @@ class EyeAccessibilityService : AccessibilityService() {
                 view.visibility = View.VISIBLE
                 windowManager?.updateViewLayout(view, layout)
             }
-            if (leftWink && SystemClock.elapsedRealtime() - lastClickAt > 700L) {
+            if (coefficients != null && !calibrating && leftWink &&
+                SystemClock.elapsedRealtime() - lastClickAt > 700L
+            ) {
                 lastClickAt = SystemClock.elapsedRealtime()
                 clickAt(pointerX + dp(18), pointerY + dp(18))
             }
