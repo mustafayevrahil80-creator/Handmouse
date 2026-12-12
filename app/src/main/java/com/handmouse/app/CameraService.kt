@@ -13,9 +13,10 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
-import com.google.mediapipe.framework.image.ImageProcessingOptions
 import com.google.mediapipe.framework.image.MediaImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -57,7 +58,7 @@ class CameraService : LifecycleService() {
         try {
             val options = FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL_FILE).build())
-                .setRunningMode(FaceLandmarker.RunningMode.VIDEO)
+                .setRunningMode(RunningMode.VIDEO)
                 .setNumFaces(1)
                 .setOutputFaceBlendshapes(true)
                 .build()
@@ -95,10 +96,10 @@ class CameraService : LifecycleService() {
             val now = SystemClock.elapsedRealtime()
             val result = landmarker?.detectForVideo(
                 image,
-                now,
                 ImageProcessingOptions.builder()
                     .setRotationDegrees(proxy.imageInfo.rotationDegrees)
-                    .build()
+                    .build(),
+                now
             ) ?: return
             val landmarks = result.faceLandmarks().firstOrNull()
             if (landmarks == null || landmarks.size < 478) {
@@ -109,7 +110,7 @@ class CameraService : LifecycleService() {
                 return
             }
             val gaze = gazePoint(landmarks)
-            val categories = result.faceBlendshapes().orElse(emptyList()).firstOrNull()?.categories().orEmpty()
+            val categories = result.faceBlendshapes().orElse(emptyList()).firstOrNull().orEmpty()
             val leftBlink = categories.firstOrNull { it.categoryName() == "eyeBlinkLeft" }?.score() ?: 0f
             val rightBlink = categories.firstOrNull { it.categoryName() == "eyeBlinkRight" }?.score() ?: 0f
             val leftClosed = leftBlink > 0.62f
