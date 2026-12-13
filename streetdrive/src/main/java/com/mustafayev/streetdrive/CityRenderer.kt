@@ -46,14 +46,17 @@ internal class CityRenderer(
     private val mvp = FloatArray(16)
     private var program = 0
     private var positionAttribute = 0
+    private var normalAttribute = 0
     private var colorUniform = 0
     private var mvpUniform = 0
+    private var modelUniform = 0
     private lateinit var cubeVertices: FloatBuffer
     private var previousFrameNanos = 0L
     private var elapsedSeconds = 0f
     private var lastNearbyIndex = -2
     private var reportedCharacter = ""
     private var actionAnimationRemaining = 0f
+    private var actionVehicleIndex: Int? = null
     private var exitCooldownRemaining = 0f
 
     @Synchronized
@@ -71,9 +74,13 @@ internal class CityRenderer(
             GLES20.GL_VERTEX_SHADER,
             """
                 uniform mat4 uMvp;
+                uniform mat4 uModel;
                 attribute vec3 aPosition;
+                attribute vec3 aNormal;
+                varying vec3 vNormal;
                 void main() {
                     gl_Position = uMvp * vec4(aPosition, 1.0);
+                    vNormal = mat3(uModel) * aNormal;
                 }
             """.trimIndent()
         )
@@ -82,8 +89,11 @@ internal class CityRenderer(
             """
                 precision mediump float;
                 uniform vec4 uColor;
+                varying vec3 vNormal;
                 void main() {
-                    gl_FragColor = uColor;
+                    vec3 lightDirection = normalize(vec3(-0.45, 0.82, 0.48));
+                    float light = 0.45 + max(dot(normalize(vNormal), lightDirection), 0.0) * 0.55;
+                    gl_FragColor = vec4(uColor.rgb * light, uColor.a);
                 }
             """.trimIndent()
         )
@@ -92,13 +102,18 @@ internal class CityRenderer(
             GLES20.glAttachShader(it, fragmentShader)
             GLES20.glLinkProgram(it)
         }
+        val linked = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linked, 0)
+        check(linked[0] != 0) { GLES20.glGetProgramInfoLog(program) }
         positionAttribute = GLES20.glGetAttribLocation(program, "aPosition")
+        normalAttribute = GLES20.glGetAttribLocation(program, "aNormal")
         colorUniform = GLES20.glGetUniformLocation(program, "uColor")
         mvpUniform = GLES20.glGetUniformLocation(program, "uMvp")
-        cubeVertices = ByteBuffer.allocateDirect(CUBE_TRIANGLES.size * 4)
+        modelUniform = GLES20.glGetUniformLocation(program, "uModel")
+        cubeVertices = ByteBuffer.allocateDirect(CUBE_TRIANGLES.size * 2 * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
-            .put(CUBE_TRIANGLES)
+            .put(interleaveCubeVertices())
             .apply { position(0) }
     }
 
@@ -130,7 +145,12 @@ internal class CityRenderer(
         GLES20.glUseProgram(program)
         cubeVertices.position(0)
         GLES20.glEnableVertexAttribArray(positionAttribute)
-        GLES20.glVertexAttribPointer(positionAttribute, 3, GLES20.GL_FLOAT, false, 12, cubeVertices)
+        GLES20.glEnableVertexAttribArray(normalAttribute)
+        cubeVertices.position(0)
+        GLES20.glVertexAttribPointer(positionAttribute, 3, GLES20.GL_FLOAT, false, 24, cubeVertices)
+        cubeVertices.position(3)
+        GLES20.glVertexAttribPointer(normalAttribute, 3, GLES20.GL_FLOAT, false, 24, cubeVertices)
+        cubeVertices.position(0)
 
         drawWorld()
         pedestrians.forEach(::drawPedestrian)
@@ -148,6 +168,7 @@ internal class CityRenderer(
             if (actionAnimationRemaining <= 0f) {
                 val occupied = player.vehicleIndex
                 if (occupied != null) {
+                    actionVehicleIndex = occupied
                     cars[occupied].occupied = false
                     player.vehicleIndex = null
                     player.x -= sin(Math.toRadians(player.heading.toDouble())).toFloat() * 1.6f
@@ -159,6 +180,7 @@ internal class CityRenderer(
                         player.x, player.z, cars.map { CarSpot(it.x, it.z, it.model.title) }, INTERACTION_DISTANCE
                     )
                     if (nearby != null) {
+                        actionVehicleIndex = nearby
                         player.vehicleIndex = nearby
                         cars[nearby].occupied = true
                         player.x = cars[nearby].x
@@ -174,19 +196,27 @@ internal class CityRenderer(
 
         val vehicle = player.vehicleIndex?.let(cars::get)
         if (vehicle != null) {
-            val steer = joystickX + (if (turnLeft) 1f else 0f) - (if (turnRight) 1f else 0f)
-            vehicle.heading += steer.coerceIn(-1f, 1f) * 82f * dt
+            val steer = joystickX + (if (turnRight) 1f else 0f) - (if (turnLeft) 1f else 0f)
             val drive = (-joystickY + (if (forward) 1f else 0f) - (if (backward) 1f else 0f))
                 .coerceIn(-1f, 1f)
             val speed = if (vehicle.model == VehicleModel.SUV) 15f else 18f
-            val direction = Math.toRadians(vehicle.heading.toDouble())
-            vehicle.x += sin(direction).toFloat() * drive * speed * dt
-            vehicle.z -= cos(direction).toFloat() * drive * speed * dt
+            val motion = GameRules.updateCarMotion(
+                CarMotion(vehicle.x, vehicle.z, vehicle.heading, vehicle.velocityX, vehicle.velocityZ),
+                drive,
+                steer,
+                dt,
+                speed
+            )
+            vehicle.x = motion.x
+            vehicle.z = motion.z
+            vehicle.heading = motion.heading
+            vehicle.velocityX = motion.velocityX
+            vehicle.velocityZ = motion.velocityZ
             player.x = vehicle.x
             player.z = vehicle.z
             player.heading = vehicle.heading
         } else {
-            val turn = joystickX + (if (turnLeft) 1f else 0f) - (if (turnRight) 1f else 0f)
+            val turn = joystickX + (if (turnRight) 1f else 0f) - (if (turnLeft) 1f else 0f)
             player.heading += turn.coerceIn(-1f, 1f) * 125f * dt
             val walk = (-joystickY + (if (forward) 1f else 0f) - (if (backward) 1f else 0f))
                 .coerceIn(-1f, 1f)
@@ -194,8 +224,14 @@ internal class CityRenderer(
             player.x += sin(direction).toFloat() * walk * 4f * dt
             player.z -= cos(direction).toFloat() * walk * 4f * dt
         }
-        player.x = player.x.coerceIn(-145f, 145f)
-        player.z = player.z.coerceIn(-145f, 145f)
+        if (player.x !in -145f..145f) {
+            player.x = player.x.coerceIn(-145f, 145f)
+            player.vehicleIndex?.let { cars[it].velocityX = 0f }
+        }
+        if (player.z !in -145f..145f) {
+            player.z = player.z.coerceIn(-145f, 145f)
+            player.vehicleIndex?.let { cars[it].velocityZ = 0f }
+        }
 
         val nearbyIndex = if (player.vehicleIndex == null && exitCooldownRemaining <= 0f) {
             GameRules.nearestCar(
@@ -224,43 +260,142 @@ internal class CityRenderer(
         drawBox(0f, -0.5f, 0f, 320f, 1f, 320f, color(0.20f, 0.43f, 0.27f))
         for (line in -4..4) {
             val pos = line * 38f
-            drawBox(pos, -0.12f, 0f, 7f, 0.12f, 310f, color(0.20f, 0.21f, 0.22f))
-            drawBox(0f, -0.12f, pos, 310f, 0.12f, 7f, color(0.20f, 0.21f, 0.22f))
+            drawBox(pos, 0.025f, 0f, 7f, 0.05f, 310f, color(0.20f, 0.21f, 0.22f))
+            drawBox(0f, 0.025f, pos, 310f, 0.05f, 7f, color(0.20f, 0.21f, 0.22f))
+            for (side in listOf(-1f, 1f)) {
+                drawBox(pos + side * 5.3f, 0.045f, 0f, 3.2f, 0.09f, 310f, color(0.48f, 0.48f, 0.45f))
+                drawBox(0f, 0.045f, pos + side * 5.3f, 310f, 0.09f, 3.2f, color(0.48f, 0.48f, 0.45f))
+                drawBox(pos + side * 3.95f, 0.065f, 0f, 0.22f, 0.13f, 310f, color(0.82f, 0.78f, 0.68f))
+                drawBox(0f, 0.065f, pos + side * 3.95f, 310f, 0.13f, 0.22f, color(0.82f, 0.78f, 0.68f))
+            }
             for (dash in -3..3) {
-                val segment = dash * 36f
-                drawBox(pos, -0.045f, segment, 0.12f, 0.03f, 4f, color(0.89f, 0.77f, 0.38f))
-                drawBox(segment, -0.045f, pos, 4f, 0.03f, 0.12f, color(0.89f, 0.77f, 0.38f))
+                val segment = dash * 42f + 21f
+                drawBox(pos, 0.06f, segment, 0.12f, 0.02f, 10f, color(0.93f, 0.84f, 0.59f))
+                drawBox(segment, 0.06f, pos, 10f, 0.02f, 0.12f, color(0.93f, 0.84f, 0.59f))
             }
         }
+        drawStreetFurniture()
         for (gx in -4..3) for (gz in -4..3) {
             val baseX = gx * 38f + 19f
             val baseZ = gz * 38f + 19f
             val blockSeed = (gx * 17 + gz * 23 + 400).absolute()
             val positions = listOf(
-                -9.5f to -9.5f, 9.5f to -9.5f, -9.5f to 9.5f, 9.5f to 9.5f
+                -11f to -11f, 11f to -11f, -11f to 11f, 11f to 11f
             )
             positions.forEachIndexed { index, (dx, dz) ->
                 val height = 5f + ((blockSeed + index * 13) % 9)
-                val width = if (index % 2 == 0) 10f else 11f
-                val depth = if (index < 2) 10f else 11f
-                val baseY = height / 2f
-                val shade = 0.34f + ((blockSeed + index * 7) % 20) / 100f
-                drawBox(
-                    baseX + dx, baseY, baseZ + dz,
-                    width, height, depth,
-                    color(shade, shade * 0.98f, shade * 0.92f)
-                )
-                drawBox(
-                    baseX + dx, height + 0.16f, baseZ + dz,
-                    width * 0.92f, 0.28f, depth * 0.92f,
-                    color(0.75f, 0.47f, 0.27f)
-                )
-                drawBox(
-                    baseX + dx, height * 0.62f, baseZ + dz - depth / 2f - 0.025f,
-                    width * 0.68f, 0.62f, 0.06f, color(0.43f, 0.68f, 0.76f)
-                )
+                val width = if (index % 2 == 0) 8.2f else 8.8f
+                val depth = if (index < 2) 8.2f else 8.8f
+                val x = baseX + dx
+                val z = baseZ + dz
+                val distanceSquared = squaredDistance(x, z, player.x, player.z)
+                if (distanceSquared < 105f * 105f) {
+                    drawBuilding(x, z, width, depth, height, blockSeed + index, distanceSquared < 58f * 58f)
+                }
             }
         }
+    }
+
+    private fun drawBuilding(
+        x: Float,
+        z: Float,
+        width: Float,
+        depth: Float,
+        height: Float,
+        seed: Int,
+        detailed: Boolean
+    ) {
+        val palettes = arrayOf(
+            color(0.54f, 0.49f, 0.42f), color(0.63f, 0.56f, 0.47f),
+            color(0.43f, 0.48f, 0.51f), color(0.67f, 0.61f, 0.52f),
+            color(0.48f, 0.46f, 0.42f), color(0.58f, 0.54f, 0.48f)
+        )
+        val facade = palettes[(seed.absolute() % palettes.size)]
+        val roofColor = color(0.30f, 0.31f, 0.30f)
+        drawBox(x, height / 2f, z, width, height, depth, facade)
+        drawBox(x, height + 0.09f, z, width + 0.35f, 0.18f, depth + 0.35f, roofColor)
+        drawBox(x, 0.16f, z, width + 0.12f, 0.25f, depth + 0.12f, color(0.38f, 0.36f, 0.33f))
+        if (!detailed) return
+
+        val floorCount = ((height - 1.8f) / 2f).toInt().coerceIn(2, 5)
+        val windowRows = floorCount - 1
+        val windowColumns = 2
+        val glass = if (seed % 3 == 0) color(0.30f, 0.60f, 0.69f) else color(0.23f, 0.46f, 0.57f)
+        val warmGlass = color(0.76f, 0.66f, 0.44f)
+        for (row in 0 until windowRows) {
+            val y = 1.45f + row * 1.85f
+            for (column in 0 until windowColumns) {
+                val wx = x + (column - 0.5f) * width * 0.42f
+                val wz = z + (column - 0.5f) * depth * 0.42f
+                val glassColor = if ((seed + row * 7 + column * 3) % 9 == 0) warmGlass else glass
+                drawWindow(wx, y, z - depth / 2f - 0.035f, 1.55f, 1.02f, glassColor)
+                drawWindow(wx, y, z + depth / 2f + 0.035f, 1.55f, 1.02f, glassColor)
+                drawWindow(x - width / 2f - 0.035f, y, wz, 0.07f, 1.02f, glassColor, depth = 1.55f)
+                drawWindow(x + width / 2f + 0.035f, y, wz, 0.07f, 1.02f, glassColor, depth = 1.55f)
+            }
+        }
+
+        val trim = color(0.76f, 0.70f, 0.58f)
+        for (row in 1 until floorCount) {
+            val y = row * 1.85f + 0.45f
+            drawBox(x, y, z - depth / 2f - 0.09f, width + 0.12f, 0.09f, 0.12f, trim)
+            drawBox(x, y, z + depth / 2f + 0.09f, width + 0.12f, 0.09f, 0.12f, trim)
+            drawBox(x - width / 2f - 0.09f, y, z, 0.12f, 0.09f, depth + 0.12f, trim)
+            drawBox(x + width / 2f + 0.09f, y, z, 0.12f, 0.09f, depth + 0.12f, trim)
+        }
+
+        drawBox(x - width * 0.27f, 1.05f, z - depth / 2f - 0.065f, 1.1f, 1.65f, 0.11f, color(0.25f, 0.18f, 0.13f))
+        drawBox(x + width * 0.2f, 1.05f, z - depth / 2f - 0.07f, 2.4f, 1.4f, 0.12f, color(0.25f, 0.54f, 0.61f))
+        drawBox(x + width * 0.2f, 1.84f, z - depth / 2f - 0.14f, 2.7f, 0.14f, 0.34f, color(0.79f, 0.39f, 0.2f))
+
+        drawBox(x + width * 0.22f, height + 0.48f, z + depth * 0.12f, 1.7f, 0.55f, 1.35f, color(0.42f, 0.43f, 0.4f))
+        drawBox(x - width * 0.22f, height + 0.36f, z - depth * 0.15f, 1.15f, 0.3f, 1.1f, color(0.49f, 0.49f, 0.46f))
+        drawBox(x + width * 0.39f, height + 0.5f, z - depth * 0.4f, 0.18f, 0.65f, 0.18f, color(0.59f, 0.34f, 0.26f))
+    }
+
+    private fun drawWindow(
+        x: Float,
+        y: Float,
+        z: Float,
+        width: Float,
+        height: Float,
+        glass: FloatArray,
+        depth: Float = 0.07f
+    ) {
+        drawBox(x, y, z, width, height, depth, glass)
+    }
+
+    private fun drawStreetFurniture() {
+        for (line in -3..3) {
+            val pos = line * 38f
+            for (segment in -2..2) {
+                val along = segment * 58f + 18f
+                for (side in listOf(-1f, 1f)) {
+                    val lampX = pos + side * 7.2f
+                    val lampZ = along
+                    if (squaredDistance(lampX, lampZ, player.x, player.z) < 72f * 72f) {
+                        drawBox(lampX, 2.8f, lampZ, 0.16f, 5.6f, 0.16f, color(0.20f, 0.22f, 0.22f))
+                        drawBox(lampX + side * 0.62f, 5.45f, lampZ, 1.4f, 0.13f, 0.15f, color(0.20f, 0.22f, 0.22f))
+                        drawBox(lampX + side * 1.1f, 5.3f, lampZ, 0.42f, 0.18f, 0.34f, color(0.95f, 0.81f, 0.53f))
+                        drawBox(lampX, 0.58f, lampZ, 0.65f, 0.18f, 0.65f, color(0.31f, 0.32f, 0.29f))
+                    }
+                    val treeX = pos + side * 7.4f
+                    val treeZ = along + 18f
+                    if (squaredDistance(treeX, treeZ, player.x, player.z) < 58f * 58f) {
+                        drawBox(treeX, 1.05f, treeZ, 0.34f, 2.1f, 0.34f, color(0.34f, 0.22f, 0.13f))
+                        drawBox(treeX, 2.55f, treeZ, 2.7f, 2.2f, 2.7f, color(0.17f, 0.43f, 0.25f))
+                        drawBox(treeX - 0.72f, 2.9f, treeZ + 0.35f, 1.3f, 1.35f, 1.3f, color(0.2f, 0.49f, 0.28f))
+                        drawBox(treeX + 0.7f, 2.8f, treeZ - 0.32f, 1.25f, 1.4f, 1.25f, color(0.15f, 0.38f, 0.22f))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun squaredDistance(x1: Float, z1: Float, x2: Float, z2: Float): Float {
+        val dx = x1 - x2
+        val dz = z1 - z2
+        return dx * dx + dz * dz
     }
 
     private fun drawPedestrian(pedestrian: Pedestrian) {
@@ -272,6 +407,9 @@ internal class CityRenderer(
         val legSwing = sin(elapsedSeconds * 4f + pedestrian.phase) * 0.2f
         drawBox(x - 0.16f, 0.38f + legSwing * 0.25f, z, 0.16f, 0.62f, 0.2f, color(0.15f, 0.18f, 0.24f))
         drawBox(x + 0.16f, 0.38f - legSwing * 0.25f, z, 0.16f, 0.62f, 0.2f, color(0.15f, 0.18f, 0.24f))
+        drawBox(x - 0.39f, 0.96f - legSwing * 0.4f, z, 0.16f, 0.76f, 0.2f, pedestrian.outfit)
+        drawBox(x + 0.39f, 0.96f + legSwing * 0.4f, z, 0.16f, 0.76f, 0.2f, pedestrian.outfit)
+        drawBox(x, 1.91f, z, 0.46f, 0.13f, 0.46f, color(0.18f, 0.15f, 0.15f))
     }
 
     private fun drawPlayer() {
@@ -310,34 +448,58 @@ internal class CityRenderer(
         }
         val bodyLength = if (model == VehicleModel.PICKUP) 4.2f else 3.8f
         part(0f, 0.68f, 0f, 1.85f, 0.78f, bodyLength, model.paint)
-        part(-0.2f, 1.27f, 0f, 1.52f, 0.64f, if (model == VehicleModel.SUV) 2f else 1.8f, model.glass)
-        part(bodyLength * 0.37f, 0.61f, 0f, 1.7f, 0.16f, 0.16f, color(0.95f, 0.91f, 0.74f))
-        part(-bodyLength * 0.37f, 0.61f, 0f, 1.7f, 0.16f, 0.16f, color(0.82f, 0.22f, 0.18f))
+        part(0.92f, 1.02f, 0f, 1.62f, 0.18f, 1.45f, model.paint)
+        part(-1.22f, 0.98f, 0f, 1.62f, 0.16f, 0.9f, model.paint)
+        part(-0.18f, 1.28f, 0f, 1.5f, 0.64f, if (model == VehicleModel.SUV) 2.25f else 1.82f, model.glass)
+        part(-0.18f, 1.66f, 0f, 1.56f, 0.14f, if (model == VehicleModel.SUV) 2.35f else 1.95f, model.paint)
+        part(0.62f, 1.29f, 0f, 1.33f, 0.42f, 0.055f, color(0.34f, 0.60f, 0.69f))
+        part(-0.98f, 1.29f, 0f, 1.33f, 0.42f, 0.055f, color(0.28f, 0.51f, 0.6f))
+        for (side in listOf(-0.78f, 0.78f)) {
+            part(-0.18f, 1.3f, side, 1.12f, 0.38f, 0.055f, color(0.3f, 0.56f, 0.64f))
+            part(0.42f, 1.19f, side * 1.14f, 0.32f, 0.16f, 0.24f, color(0.16f, 0.18f, 0.19f))
+            part(0.15f, 0.91f, side * 1.015f, 0.45f, 0.07f, 0.035f, color(0.85f, 0.85f, 0.77f))
+        }
+        part(bodyLength * 0.48f, 0.48f, 0f, 1.94f, 0.2f, 0.22f, color(0.66f, 0.67f, 0.63f))
+        part(-bodyLength * 0.48f, 0.48f, 0f, 1.94f, 0.2f, 0.22f, color(0.58f, 0.6f, 0.59f))
+        part(bodyLength * 0.47f, 0.78f, -0.58f, 0.31f, 0.26f, 0.08f, color(1f, 0.9f, 0.62f))
+        part(bodyLength * 0.47f, 0.78f, 0.58f, 0.31f, 0.26f, 0.08f, color(1f, 0.9f, 0.62f))
+        part(-bodyLength * 0.47f, 0.78f, -0.58f, 0.3f, 0.25f, 0.08f, color(0.89f, 0.17f, 0.14f))
+        part(-bodyLength * 0.47f, 0.78f, 0.58f, 0.3f, 0.25f, 0.08f, color(0.89f, 0.17f, 0.14f))
+        part(bodyLength * 0.45f, 0.55f, 0f, 1.32f, 0.24f, 0.14f, color(0.21f, 0.22f, 0.22f))
         for (axle in listOf(-bodyLength * 0.3f, bodyLength * 0.3f)) {
             for (side in listOf(-0.99f, 0.99f)) {
                 part(axle, 0.37f, side, 0.47f, 0.55f, 0.2f, color(0.09f, 0.10f, 0.12f))
                 part(axle, 0.38f, side * 1.12f, 0.23f, 0.24f, 0.08f, color(0.56f, 0.58f, 0.58f))
             }
         }
-        if (actionAnimationRemaining > 0f) {
+        if (actionAnimationRemaining > 0f && index == actionVehicleIndex) {
             val swing = 58f * (actionAnimationRemaining / 0.75f).coerceIn(0f, 1f)
+            val doorForward = 0.3f - sin(Math.toRadians(swing.toDouble())).toFloat() * 0.48f
+            val doorSide = -1.02f - cos(Math.toRadians(swing.toDouble())).toFloat() * 0.22f
             part(
-                -0.15f, 0.86f, -1.32f, 0.72f, 0.68f, 0.11f,
+                doorForward, 0.86f, doorSide, 0.11f, 0.68f, 1.15f,
                 model.paint, vehicle.heading + swing
             )
+            part(doorForward, 1.03f, doorSide * 1.01f, 0.08f, 0.28f, 0.82f, color(0.3f, 0.56f, 0.64f), vehicle.heading + swing)
+        } else {
+            part(-0.15f, 0.86f, -1.02f, 0.11f, 0.68f, 1.15f, model.paint)
+            part(-0.15f, 0.86f, 1.02f, 0.11f, 0.68f, 1.15f, model.paint)
+            part(-0.15f, 1.03f, -1.09f, 0.08f, 0.28f, 0.82f, color(0.3f, 0.56f, 0.64f))
+            part(-0.15f, 1.03f, 1.09f, 0.08f, 0.28f, 0.82f, color(0.3f, 0.56f, 0.64f))
         }
         when (model) {
             VehicleModel.COUPÉ -> {
                 part(-0.2f, 1.63f, 0f, 1.18f, 0.12f, 1.4f, color(0.78f, 0.79f, 0.78f))
             }
             VehicleModel.SUV -> {
-                part(-0.45f, 1.66f, 0f, 1.45f, 0.13f, 1.86f, color(0.78f, 0.79f, 0.78f))
-                part(-1.6f, 1f, 0f, 0.32f, 0.38f, 0.35f, color(0.81f, 0.82f, 0.81f))
+                part(-0.45f, 1.75f, 0f, 1.56f, 0.14f, 2.3f, color(0.78f, 0.79f, 0.78f))
+                part(-1.65f, 1.08f, 0f, 0.38f, 0.55f, 0.38f, color(0.81f, 0.82f, 0.81f))
             }
             VehicleModel.PICKUP -> {
-                part(-1.28f, 1.05f, 0f, 1.65f, 0.18f, 1.4f, model.paint)
-                part(-1.28f, 1.35f, -0.6f, 0.12f, 0.58f, 0.12f, model.paint)
-                part(-1.28f, 1.35f, 0.6f, 0.12f, 0.58f, 0.12f, model.paint)
+                part(-1.28f, 1.1f, 0f, 1.65f, 0.18f, 1.4f, color(0.23f, 0.24f, 0.25f))
+                part(-1.28f, 1.35f, -0.6f, 0.12f, 0.55f, 1.45f, model.paint)
+                part(-1.28f, 1.35f, 0.6f, 0.12f, 0.55f, 1.45f, model.paint)
+                part(-1.93f, 1.35f, 0f, 1.25f, 0.55f, 0.12f, model.paint)
             }
         }
     }
@@ -353,11 +515,39 @@ internal class CityRenderer(
         Matrix.rotateM(model, 0, yawDegrees, 0f, 1f, 0f)
         Matrix.scaleM(model, 0, width, height, depth)
         Matrix.multiplyMM(mvp, 0, viewProjection, 0, model, 0)
+        GLES20.glUniformMatrix4fv(modelUniform, 1, false, model, 0)
         GLES20.glUniformMatrix4fv(mvpUniform, 1, false, mvp, 0)
         GLES20.glUniform4fv(colorUniform, 1, rgba, 0)
         cubeVertices.position(0)
-        GLES20.glVertexAttribPointer(positionAttribute, 3, GLES20.GL_FLOAT, false, 12, cubeVertices)
+        GLES20.glVertexAttribPointer(positionAttribute, 3, GLES20.GL_FLOAT, false, 24, cubeVertices)
+        cubeVertices.position(3)
+        GLES20.glVertexAttribPointer(normalAttribute, 3, GLES20.GL_FLOAT, false, 24, cubeVertices)
+        cubeVertices.position(0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36)
+    }
+
+    private fun interleaveCubeVertices(): FloatArray {
+        val normals = arrayOf(
+            floatArrayOf(0f, 0f, 1f),
+            floatArrayOf(0f, 0f, -1f),
+            floatArrayOf(-1f, 0f, 0f),
+            floatArrayOf(1f, 0f, 0f),
+            floatArrayOf(0f, 1f, 0f),
+            floatArrayOf(0f, -1f, 0f)
+        )
+        val result = FloatArray(CUBE_TRIANGLES.size * 2)
+        for (vertex in 0 until 36) {
+            val source = vertex * 3
+            val target = vertex * 6
+            val normal = normals[vertex / 6]
+            result[target] = CUBE_TRIANGLES[source]
+            result[target + 1] = CUBE_TRIANGLES[source + 1]
+            result[target + 2] = CUBE_TRIANGLES[source + 2]
+            result[target + 3] = normal[0]
+            result[target + 4] = normal[1]
+            result[target + 5] = normal[2]
+        }
+        return result
     }
 
     private fun compileShader(type: Int, source: String): Int {
@@ -387,7 +577,9 @@ internal class CityRenderer(
         var z: Float,
         var heading: Float,
         val model: VehicleModel,
-        var occupied: Boolean = false
+        var occupied: Boolean = false,
+        var velocityX: Float = 0f,
+        var velocityZ: Float = 0f
     )
 
     private data class Pedestrian(
