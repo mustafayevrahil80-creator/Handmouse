@@ -26,13 +26,15 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk eye-mouse.apk
           cp handmouse/build/outputs/apk/debug/handmouse-debug.apk hand-mouse.apk
           cp phonesim/build/outputs/apk/debug/phonesim-debug.apk phone-ui-simulator.apk
+          cp companion/build/outputs/apk/debug/companion-debug.apk photo-companion.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: android-mouse-apks
+          name: android-apks
           path: |
             eye-mouse.apk
             hand-mouse.apk
             phone-ui-simulator.apk
+            photo-companion.apk
           if-no-files-found: error
       - name: Publish APK release
         if: github.ref == 'refs/heads/main'
@@ -40,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="v1.0.${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" eye-mouse.apk hand-mouse.apk phone-ui-simulator.apk \
+          gh release create "$tag" eye-mouse.apk hand-mouse.apk phone-ui-simulator.apk photo-companion.apk \
             --repo "$GITHUB_REPOSITORY" \
             --title "Android Utilities $tag" \
-            --notes "This release contains three separate Android apps: eye-mouse.apk for eye control, hand-mouse.apk for hand pointer control, and phone-ui-simulator.apk for an original phone UI simulator with calculator, camera, calendar, settings, Control Center, and swipe navigation."
+            --notes "This release contains four separate Android apps: eye-mouse.apk for eye control, hand-mouse.apk for hand pointer control, phone-ui-simulator.apk for an original phone UI simulator, and photo-companion.apk for on-device face landmarks and clearly labeled AI chat."

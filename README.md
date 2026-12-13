@@ -8,11 +8,14 @@ This project publishes three separate Android apps:
   your thumb and index finger together.
 - **Phone UI Simulator** provides an original iPhone-inspired home screen,
   animated settings, working calculator, camera, calendar, and Control Center.
+- **Photo Companion** shows on-device face landmarks on a selected photo or
+  live front-camera preview, with optional text/voice chat to a clearly labeled
+  AI using your own compatible provider credentials.
 
 ## Install
 
-Download **eye-mouse.apk**, **hand-mouse.apk**, or
-**phone-ui-simulator.apk** from the
+Download **eye-mouse.apk**, **hand-mouse.apk**, **phone-ui-simulator.apk**, or
+**photo-companion.apk** from the
 [Releases page](https://github.com/mustafayevrahil80-creator/Handmouse/releases).
 Install the selected APK (Android 8.0 or later); Android may ask you to allow
 installation from your browser or file manager. The two apps can be installed
@@ -28,6 +31,19 @@ Swipe down from the top of the screen for Control Center, swipe up from the
 bottom to return home, and swipe horizontally to change home pages. The
 calculator performs basic arithmetic, calendar dates and months are selectable,
 and the camera previews and saves photos to `Pictures/PhoneSimulator`.
+
+## Photo Companion
+
+Choose a photo you own or have permission to use to display detected facial
+landmark dots. The app does not animate the person or make them speak. Its
+optional live front-camera view tracks landmarks on-device and does not record
+or upload frames. Chat is a separate, clearly identified AI and never receives
+the selected photo or camera frames. Configure a compatible HTTPS
+chat-completions endpoint, model, and your own API key in chat settings; API
+charges may apply. The key is kept in memory only and cleared when the app
+closes. Voice input uses the device speech-recognition activity, and replies can
+be spoken aloud by tapping them. Speech recognition is handled by the device's
+installed speech service and follows that service's privacy settings.
 
 ## Hand Mouse
 
@@ -63,7 +79,7 @@ ongoing camera notification while tracking.
 ## Build
 
 The GitHub Actions workflow tests and builds all apps on pushes to `main`,
-uploads both APKs as workflow artifacts, and attaches them to a GitHub Release.
+uploads the APKs as workflow artifacts, and attaches them to a GitHub Release.
 To build locally, install JDK 17, Android SDK platform 35, and Gradle 8.10.2,
 then run:
 
