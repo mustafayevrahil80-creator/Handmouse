@@ -35,15 +35,19 @@ and the camera previews and saves photos to `Pictures/PhoneSimulator`.
 ## Photo Companion
 
 Choose a photo you own or have permission to use to display detected facial
-landmark dots. The app does not animate the person or make them speak. Its
+landmark dots. With the optional voice mode, it overlays a simple, labeled mouth
+animation while a generic device TTS voice reads replies; it does not clone
+the pictured person's voice. Its
 optional live front-camera view tracks landmarks on-device and does not record
 or upload frames. Chat is a separate, clearly identified AI and never receives
 the selected photo or camera frames. Configure a compatible HTTPS
 chat-completions endpoint, model, and your own API key in chat settings; API
 charges may apply. The key is kept in memory only and cleared when the app
-closes. Voice input uses the device speech-recognition activity, and replies can
-be spoken aloud by tapping them. Speech recognition is handled by the device's
-installed speech service and follows that service's privacy settings.
+closes. Without a key, a basic offline responder is available, but it is not a
+generative AI. Chat replies use the device's text-to-speech voice; the mouth
+effect is a simple animation on a still photo, not realistic generated video.
+Voice input uses the device speech-recognition activity and follows that
+service's privacy settings.
 
 ## Hand Mouse
 

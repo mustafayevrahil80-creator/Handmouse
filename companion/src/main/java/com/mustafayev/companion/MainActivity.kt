@@ -8,9 +8,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.RectF
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -46,10 +48,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var detector: FaceDetector
     private lateinit var cameraExecutor: ExecutorService
     private var selectedBitmap: Bitmap? = null
+    private var selectedFaceBounds: RectF? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraDots: FaceDotsView? = null
     private var cameraStatus: TextView? = null
     private var cameraPreview: PreviewView? = null
+    private var avatarPortrait: TalkingPortraitView? = null
     private var chatInput: EditText? = null
     private var chatHistoryView: LinearLayout? = null
     private var chatStatus: TextView? = null
@@ -94,6 +98,20 @@ class MainActivity : ComponentActivity() {
         )
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
+        }.also { speech ->
+            speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    runOnUiThread { avatarPortrait?.setSpeaking(true) }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread { avatarPortrait?.setSpeaking(false) }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread { avatarPortrait?.setSpeaking(false) }
+                }
+            })
         }
         buildShell()
         showPhotoTab()
@@ -140,6 +158,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showPhotoTab() {
         stopCamera()
+        avatarPortrait = null
         content.removeAllViews()
         val page = pageColumn()
         content.addView(page)
@@ -182,8 +201,8 @@ class MainActivity : ComponentActivity() {
         }
         page.addView(button("Choose a photo") { photoPicker.launch("image/*") })
         page.addView(body(
-            "Dots mark detected facial landmarks only. This app does not make the person speak, " +
-                "imitate their identity, or create an endorsement."
+            "Dots mark facial landmarks. Chat can add a labeled mouth effect with a generic voice; " +
+                "it is not the person's real voice or an endorsement."
         ))
     }
 
@@ -194,7 +213,8 @@ class MainActivity : ComponentActivity() {
             .setTitle("Photo permission")
             .setMessage(
                 "Only continue if this is your photo or you have permission to use it. " +
-                    "The app displays face landmarks; it will not make the person speak."
+                    "The app may overlay a labeled synthetic mouth animation with a generic device voice; " +
+                    "it does not copy the pictured person's voice."
             )
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue") { _, _ -> loadAndDetectPhoto(uri) }
@@ -211,6 +231,7 @@ class MainActivity : ComponentActivity() {
                 val oriented = orientBitmap(uri, bitmap)
                 runOnUiThread {
                     selectedBitmap = oriented
+                    selectedFaceBounds = null
                     currentPhotoPoints = emptyList()
                     showPhotoTab()
                     Toast.makeText(this, "Detecting face landmarks…", Toast.LENGTH_SHORT).show()
@@ -218,6 +239,7 @@ class MainActivity : ComponentActivity() {
                 detector.process(InputImage.fromBitmap(oriented, 0))
                     .addOnSuccessListener { faces ->
                         currentPhotoPoints = faces.flatMap(::landmarkPoints)
+                        selectedFaceBounds = faces.firstOrNull()?.boundingBox?.let(::RectF)
                         runOnUiThread {
                             if (selectedBitmap === oriented) {
                                 showPhotoTab()
@@ -264,6 +286,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showCameraTab() {
         stopCamera()
+        avatarPortrait = null
         content.removeAllViews()
         val page = pageColumn()
         content.addView(page)
@@ -384,6 +407,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showChatTab() {
         stopCamera()
+        avatarPortrait = null
         content.removeAllViews()
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -396,7 +420,41 @@ class MainActivity : ComponentActivity() {
         header.addView(title("AI Companion"), LinearLayout.LayoutParams(0, dp(48), 1f))
         header.addView(button("Settings") { showChatSettings() })
         page.addView(header)
-        page.addView(body("You are chatting with an AI, not the person in the selected photo."))
+        page.addView(body("Synthetic companion. The photo is not the person speaking."))
+        val portraitBitmap = selectedBitmap
+        val portraitBounds = selectedFaceBounds
+        if (portraitBitmap != null && portraitBounds != null) {
+            val portraitFrame = FrameLayout(this).apply {
+                setBackgroundColor(Color.rgb(226, 231, 240))
+            }
+            val portrait = TalkingPortraitView(this).apply {
+                setPortrait(portraitBitmap, portraitBounds)
+            }
+            avatarPortrait = portrait
+            portraitFrame.addView(portrait, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            portraitFrame.addView(TextView(this).apply {
+                text = "AI-GENERATED MOUTH ANIMATION"
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.argb(190, 25, 31, 45))
+                    cornerRadius = dp(8).toFloat()
+                }
+            }, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START
+            ).apply {
+                setMargins(dp(8), dp(8), dp(8), dp(8))
+            })
+            page.addView(portraitFrame, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(190)
+            ).apply { topMargin = dp(8) })
+            page.addView(body("A simple mouth animation on a still photo—not a live or realistic video."))
+        }
         val scroll = ScrollView(this)
         chatHistoryView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -408,9 +466,9 @@ class MainActivity : ComponentActivity() {
         ))
         chatMessages.forEach(::addChatBubble)
         chatStatus = body(if (apiKey.isBlank()) {
-            "Add your compatible AI API key in Settings to start. Your key is kept in memory only."
+            "Offline voice mode is ready; replies are basic, not generative AI. Add your own provider key in Settings for open-ended AI."
         } else {
-            "Ready. Chat uses text only; photos and camera frames are never included."
+            "AI provider connected. Photos and camera frames are not sent to chat."
         })
         page.addView(chatStatus)
         val composer = LinearLayout(this).apply {
@@ -456,7 +514,7 @@ class MainActivity : ComponentActivity() {
         AlertDialog.Builder(this)
             .setTitle("AI provider")
             .setMessage(
-                "Use a compatible HTTPS chat API. Provider charges may apply. The key stays in memory and is cleared when you close the app. " +
+                "AI provider is optional: without a key, basic offline voice mode works. For open-ended AI, use a compatible HTTPS chat API; provider charges may apply. The key stays in memory and is cleared when you close the app. " +
                     "Voice input is handled by your installed speech-recognition service."
             )
             .setView(layout)
@@ -483,15 +541,23 @@ class MainActivity : ComponentActivity() {
     private fun sendMessage(text: String) {
         val cleanText = text.trim()
         if (cleanText.isEmpty()) return
-        if (apiKey.isBlank()) {
-            chatStatus?.text = "Add your AI API key in Settings to start."
-            return
-        }
         val input = chatInput
         input?.setText("")
         chatMessages += ChatMessage("user", cleanText)
         addChatBubble(chatMessages.last())
-        chatStatus?.text = "Thinking…"
+        chatStatus?.text = if (apiKey.isBlank()) "Offline reply — limited conversation." else "Thinking…"
+        if (apiKey.isBlank()) {
+            cameraExecutor.execute {
+                val response = OfflineReplies.answer(cleanText)
+                runOnUiThread {
+                    chatMessages += ChatMessage("assistant", response)
+                    addChatBubble(chatMessages.last())
+                    chatStatus?.text = "Offline reply. This is a basic responder, not generative AI."
+                    speakReply(response)
+                }
+            }
+            return
+        }
         val history = chatMessages.toList()
         val currentEndpoint = endpoint
         val currentModel = model
@@ -502,7 +568,8 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     chatMessages += ChatMessage("assistant", response)
                     addChatBubble(chatMessages.last())
-                    chatStatus?.text = "AI reply. Tap the reply to hear it spoken aloud."
+                    chatStatus?.text = "AI reply. Tap the reply to hear it spoken again."
+                    speakReply(response)
                 }
             } catch (error: Exception) {
                 runOnUiThread {
@@ -526,9 +593,7 @@ class MainActivity : ComponentActivity() {
                 cornerRadius = dp(18).toFloat()
             }
             if (!isUser) {
-                setOnClickListener {
-                    textToSpeech?.speak(message.content, TextToSpeech.QUEUE_FLUSH, null, "ai-message")
-                }
+                setOnClickListener { speakReply(message.content) }
             }
         }
         target.addView(bubble, LinearLayout.LayoutParams(
@@ -551,6 +616,19 @@ class MainActivity : ComponentActivity() {
             speechInput.launch(intent)
         } catch (_: android.content.ActivityNotFoundException) {
             chatStatus?.text = "Speech input isn't available on this device. You can type instead."
+        }
+    }
+
+    private fun speakReply(text: String) {
+        val result = textToSpeech?.speak(
+            text,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "companion-reply"
+        )
+        if (result == TextToSpeech.ERROR) {
+            avatarPortrait?.setSpeaking(false)
+            chatStatus?.text = "Speech output failed. Check text-to-speech settings on this device."
         }
     }
 
