@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -61,6 +62,8 @@ class MainActivity : ComponentActivity() {
     private var model = "gpt-4o-mini"
     private var endpoint = "https://api.openai.com/v1/chat/completions"
     private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
+    private var refreshTtsOnResume = false
     private val chatMessages = mutableListOf<ChatMessage>()
     private val preferences by lazy { getSharedPreferences("companion_settings", MODE_PRIVATE) }
 
@@ -96,25 +99,18 @@ class MainActivity : ComponentActivity() {
                 .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
                 .build()
         )
-        textToSpeech = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale.getDefault()
-        }.also { speech ->
-            speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    runOnUiThread { avatarPortrait?.setSpeaking(true) }
-                }
-
-                override fun onDone(utteranceId: String?) {
-                    runOnUiThread { avatarPortrait?.setSpeaking(false) }
-                }
-
-                override fun onError(utteranceId: String?) {
-                    runOnUiThread { avatarPortrait?.setSpeaking(false) }
-                }
-            })
-        }
+        initializeTextToSpeech()
         buildShell()
         showPhotoTab()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (refreshTtsOnResume) {
+            refreshTtsOnResume = false
+            textToSpeech?.shutdown()
+            initializeTextToSpeech()
+        }
     }
 
     override fun onStop() {
@@ -620,6 +616,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun speakReply(text: String) {
+        if (!ttsReady) {
+            chatStatus?.text = "Android speech is not set up. Tap here to install or choose a voice."
+            chatStatus?.setOnClickListener { showSpeechSetup() }
+            showSpeechSetup()
+            return
+        }
         val result = textToSpeech?.speak(
             text,
             TextToSpeech.QUEUE_FLUSH,
@@ -627,8 +629,84 @@ class MainActivity : ComponentActivity() {
             "companion-reply"
         )
         if (result == TextToSpeech.ERROR) {
+            ttsReady = false
             avatarPortrait?.setSpeaking(false)
-            chatStatus?.text = "Speech output failed. Check text-to-speech settings on this device."
+            chatStatus?.text = "Speech output failed. Tap here to set up Android text-to-speech."
+            chatStatus?.setOnClickListener { showSpeechSetup() }
+            showSpeechSetup()
+        }
+    }
+
+    private fun initializeTextToSpeech() {
+        ttsReady = false
+        textToSpeech = TextToSpeech(this) { status ->
+            runOnUiThread {
+                val speech = textToSpeech ?: return@runOnUiThread
+                if (status == TextToSpeech.SUCCESS) {
+                    val localLanguage = speech.setLanguage(Locale.getDefault())
+                    val languageStatus = if (
+                        localLanguage == TextToSpeech.LANG_MISSING_DATA ||
+                        localLanguage == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        speech.setLanguage(Locale.US)
+                    } else {
+                        localLanguage
+                    }
+                    ttsReady = languageStatus != TextToSpeech.LANG_MISSING_DATA &&
+                        languageStatus != TextToSpeech.LANG_NOT_SUPPORTED
+                    if (!ttsReady) {
+                        chatStatus?.text = "No speech voice is installed. Tap here to set one up."
+                        chatStatus?.setOnClickListener { showSpeechSetup() }
+                    }
+                } else {
+                    chatStatus?.text = "Android speech engine failed to start. Tap here for setup options."
+                    chatStatus?.setOnClickListener { showSpeechSetup() }
+                }
+            }
+        }.also { speech ->
+            speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    runOnUiThread { avatarPortrait?.setSpeaking(true) }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread { avatarPortrait?.setSpeaking(false) }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread {
+                        ttsReady = false
+                        avatarPortrait?.setSpeaking(false)
+                        chatStatus?.text = "Speech failed. Tap here to check installed voices."
+                        chatStatus?.setOnClickListener { showSpeechSetup() }
+                    }
+                }
+            })
+        }
+    }
+
+    private fun showSpeechSetup() {
+        AlertDialog.Builder(this)
+            .setTitle("Set up speech")
+            .setMessage(
+                "Voice playback uses Android's text-to-speech engine. Install voice data or choose an engine in Android settings, then return and try again."
+            )
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Install voice data") { _, _ ->
+                openSpeechSettings(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+            }
+            .setPositiveButton("Speech settings") { _, _ ->
+                openSpeechSettings(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS)
+            }
+            .show()
+    }
+
+    private fun openSpeechSettings(action: String) {
+        try {
+            startActivity(Intent(action))
+            refreshTtsOnResume = true
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "No speech setup screen is available. Install a TTS engine from Play Store settings.", Toast.LENGTH_LONG).show()
         }
     }
 

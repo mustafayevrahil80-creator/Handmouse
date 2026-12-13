@@ -47,7 +47,10 @@ closes. Without a key, a basic offline responder is available, but it is not a
 generative AI. Chat replies use the device's text-to-speech voice; the mouth
 effect is a simple animation on a still photo, not realistic generated video.
 Voice input uses the device speech-recognition activity and follows that
-service's privacy settings.
+service's privacy settings. If speech playback is unavailable, the app offers
+Android's TTS settings and voice-data installer. It is not a FaceTime-style
+live AI video call; generated real-time avatar video requires a separate
+third-party service and credentials.
 
 ## Hand Mouse
 
