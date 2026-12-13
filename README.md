@@ -11,11 +11,13 @@ This project publishes three separate Android apps:
 - **Photo Companion** shows on-device face landmarks on a selected photo or
   live front-camera preview, with optional text/voice chat to a clearly labeled
   AI using your own compatible provider credentials.
+- **Street Drive** is an original low-poly 3D city driving game with pedestrians,
+  three vehicle types, two switchable original characters, and touch controls.
 
 ## Install
 
-Download **eye-mouse.apk**, **hand-mouse.apk**, **phone-ui-simulator.apk**, or
-**photo-companion.apk** from the
+Download **eye-mouse.apk**, **hand-mouse.apk**, **phone-ui-simulator.apk**,
+**photo-companion.apk**, or **street-drive.apk** from the
 [Releases page](https://github.com/mustafayevrahil80-creator/Handmouse/releases).
 Install the selected APK (Android 8.0 or later); Android may ask you to allow
 installation from your browser or file manager. The two apps can be installed
@@ -51,6 +53,15 @@ service's privacy settings. If speech playback is unavailable, the app offers
 Android's TTS settings and voice-data installer. It is not a FaceTime-style
 live AI video call; generated real-time avatar video requires a separate
 third-party service and credentials.
+
+## Street Drive
+
+Play in landscape. Hold the left-arrow pair to steer and the right-arrow pair
+to move forward or reverse. Walk close to a parked car for its **GET IN** button;
+use the same button to exit. Tap **SWITCH** to change between Mara and Nico.
+Explore the procedural city, meet pedestrians, and try the coupe, SUV, and
+pickup. This is an original small-scale low-poly game, not a recreation of GTA
+or its characters, map, or assets.
 
 ## Hand Mouse
 

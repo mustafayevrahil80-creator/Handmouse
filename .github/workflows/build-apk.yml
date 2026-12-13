@@ -27,6 +27,7 @@ jobs:
           cp handmouse/build/outputs/apk/debug/handmouse-debug.apk hand-mouse.apk
           cp phonesim/build/outputs/apk/debug/phonesim-debug.apk phone-ui-simulator.apk
           cp companion/build/outputs/apk/debug/companion-debug.apk photo-companion.apk
+          cp streetdrive/build/outputs/apk/debug/streetdrive-debug.apk street-drive.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-apks
@@ -35,6 +36,7 @@ jobs:
             hand-mouse.apk
             phone-ui-simulator.apk
             photo-companion.apk
+            street-drive.apk
           if-no-files-found: error
       - name: Publish APK release
         if: github.ref == 'refs/heads/main'
@@ -42,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="v1.0.${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" eye-mouse.apk hand-mouse.apk phone-ui-simulator.apk photo-companion.apk \
+          gh release create "$tag" eye-mouse.apk hand-mouse.apk phone-ui-simulator.apk photo-companion.apk street-drive.apk \
             --repo "$GITHUB_REPOSITORY" \
             --title "Android Utilities $tag" \
-            --notes "This release contains four separate Android apps: eye-mouse.apk for eye control, hand-mouse.apk for hand pointer control, phone-ui-simulator.apk for an original phone UI simulator, and photo-companion.apk for on-device face landmarks and clearly labeled AI chat."
+            --notes "This release contains five separate Android apps: eye-mouse.apk for eye control, hand-mouse.apk for hand pointer control, phone-ui-simulator.apk for an original phone UI simulator, photo-companion.apk for on-device face landmarks and clearly labeled AI chat, and street-drive.apk for an original low-poly open-world driving game."
