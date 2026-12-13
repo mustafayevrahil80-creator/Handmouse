@@ -689,14 +689,14 @@ class MainActivity : ComponentActivity() {
         AlertDialog.Builder(this)
             .setTitle("Set up speech")
             .setMessage(
-                "Voice playback uses Android's text-to-speech engine. Install voice data or choose an engine in Android settings, then return and try again."
+                "Voice playback uses Android text-to-speech. Install voice data, or open Android settings and search for Text-to-speech output, then return and try again."
             )
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Install voice data") { _, _ ->
                 openSpeechSettings(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
             }
-            .setPositiveButton("Speech settings") { _, _ ->
-                openSpeechSettings(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS)
+            .setPositiveButton("Android settings") { _, _ ->
+                openSpeechSettings(Settings.ACTION_SETTINGS)
             }
             .show()
     }
