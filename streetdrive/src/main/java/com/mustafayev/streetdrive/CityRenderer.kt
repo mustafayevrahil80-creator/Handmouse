@@ -17,8 +17,12 @@ internal class CityRenderer(
     @Volatile var backward = false
     @Volatile var turnLeft = false
     @Volatile var turnRight = false
+    @Volatile var joystickX = 0f
+    @Volatile var joystickY = 0f
     @Volatile var requestedAction = false
     @Volatile var requestedCharacterChange = false
+    @Volatile private var cameraYawOffset = 0f
+    @Volatile private var cameraPitchOffset = 0f
 
     private val player = PlayerState()
     private val cars = mutableListOf(
@@ -51,6 +55,12 @@ internal class CityRenderer(
     private var reportedCharacter = ""
     private var actionAnimationRemaining = 0f
     private var exitCooldownRemaining = 0f
+
+    @Synchronized
+    fun dragCamera(deltaX: Float, deltaY: Float) {
+        cameraYawOffset = (cameraYawOffset + deltaX * 0.28f) % 360f
+        cameraPitchOffset = (cameraPitchOffset + deltaY * 0.12f).coerceIn(-7f, 16f)
+    }
 
     override fun onSurfaceCreated(unused: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
         GLES20.glClearColor(0.47f, 0.69f, 0.84f, 1f)
@@ -107,13 +117,13 @@ internal class CityRenderer(
         update(dt)
 
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-        val yaw = Math.toRadians(player.heading.toDouble())
+        val yaw = Math.toRadians((player.heading + cameraYawOffset).toDouble())
         val camX = player.x - sin(yaw).toFloat() * 8.5f
         val camZ = player.z + cos(yaw).toFloat() * 8.5f
         Matrix.setLookAtM(
             view, 0,
-            camX, 5.2f, camZ,
-            player.x, 1.05f, player.z,
+            camX, 5.2f + cameraPitchOffset * 0.22f, camZ,
+            player.x, 1.05f + cameraPitchOffset * 0.1f, player.z,
             0f, 1f, 0f
         )
         Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
@@ -164,9 +174,10 @@ internal class CityRenderer(
 
         val vehicle = player.vehicleIndex?.let(cars::get)
         if (vehicle != null) {
-            if (turnLeft) vehicle.heading += 82f * dt
-            if (turnRight) vehicle.heading -= 82f * dt
-            val drive = (if (forward) 1f else 0f) - (if (backward) 1f else 0f)
+            val steer = joystickX + (if (turnLeft) 1f else 0f) - (if (turnRight) 1f else 0f)
+            vehicle.heading += steer.coerceIn(-1f, 1f) * 82f * dt
+            val drive = (-joystickY + (if (forward) 1f else 0f) - (if (backward) 1f else 0f))
+                .coerceIn(-1f, 1f)
             val speed = if (vehicle.model == VehicleModel.SUV) 15f else 18f
             val direction = Math.toRadians(vehicle.heading.toDouble())
             vehicle.x += sin(direction).toFloat() * drive * speed * dt
@@ -175,9 +186,10 @@ internal class CityRenderer(
             player.z = vehicle.z
             player.heading = vehicle.heading
         } else {
-            if (turnLeft) player.heading += 125f * dt
-            if (turnRight) player.heading -= 125f * dt
-            val walk = (if (forward) 1f else 0f) - (if (backward) 1f else 0f)
+            val turn = joystickX + (if (turnLeft) 1f else 0f) - (if (turnRight) 1f else 0f)
+            player.heading += turn.coerceIn(-1f, 1f) * 125f * dt
+            val walk = (-joystickY + (if (forward) 1f else 0f) - (if (backward) 1f else 0f))
+                .coerceIn(-1f, 1f)
             val direction = Math.toRadians(player.heading.toDouble())
             player.x += sin(direction).toFloat() * walk * 4f * dt
             player.z -= cos(direction).toFloat() * walk * 4f * dt

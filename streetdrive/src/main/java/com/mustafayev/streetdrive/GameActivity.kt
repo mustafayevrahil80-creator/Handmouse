@@ -19,6 +19,9 @@ class GameActivity : ComponentActivity() {
     private lateinit var actionButton: Button
     private lateinit var status: TextView
     private var currentCharacter = "Mara"
+    private var lookingAround = false
+    private var lastLookX = 0f
+    private var lastLookY = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +72,36 @@ class GameActivity : ComponentActivity() {
         ))
         addTopBar(overlay)
         addControls(overlay)
+        overlay.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val inLookArea = event.x > view.width * 0.42f &&
+                        event.y > dp(70) &&
+                        event.y < view.height - dp(132)
+                    if (inLookArea) {
+                        lookingAround = true
+                        lastLookX = event.x
+                        lastLookY = event.y
+                    }
+                    inLookArea
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!lookingAround) return@setOnTouchListener false
+                    val deltaX = event.x - lastLookX
+                    val deltaY = event.y - lastLookY
+                    lastLookX = event.x
+                    lastLookY = event.y
+                    renderer.dragCamera(deltaX, deltaY)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val wasLooking = lookingAround
+                    lookingAround = false
+                    wasLooking
+                }
+                else -> lookingAround
+            }
+        }
         setContentView(root)
     }
 
@@ -83,6 +116,8 @@ class GameActivity : ComponentActivity() {
         renderer.backward = false
         renderer.turnLeft = false
         renderer.turnRight = false
+        renderer.joystickX = 0f
+        renderer.joystickY = 0f
         super.onPause()
     }
 
@@ -131,19 +166,13 @@ class GameActivity : ComponentActivity() {
             bottomMargin = dp(14)
         })
 
-        val steering = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        steering.addView(holdButton("◀", "turnLeft"), LinearLayout.LayoutParams(dp(70), dp(68)).apply {
-            rightMargin = dp(8)
-        })
-        steering.addView(holdButton("▶", "turnRight"), LinearLayout.LayoutParams(dp(70), dp(68)))
-        controlLayer.addView(steering, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.START or Gravity.BOTTOM
-        ))
+        controlLayer.addView(
+            VirtualJoystick(this, onVectorChanged = { x, y ->
+                renderer.joystickX = x
+                renderer.joystickY = y
+            }),
+            FrameLayout.LayoutParams(dp(136), dp(116), Gravity.START or Gravity.BOTTOM)
+        )
 
         val throttle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -159,7 +188,7 @@ class GameActivity : ComponentActivity() {
             Gravity.END or Gravity.BOTTOM
         ))
         val hint = TextView(this).apply {
-            text = "HOLD TO MOVE"
+            text = "JOYSTICK MOVE  •  SWIPE RIGHT TO LOOK"
             textSize = 10f
             setTextColor(Color.WHITE)
             setShadowLayer(3f, 0f, 1f, Color.BLACK)
@@ -175,16 +204,20 @@ class GameActivity : ComponentActivity() {
 
     private fun holdButton(label: String, control: String) = gameButton(label) {}.apply {
         setOnTouchListener { _, event ->
-            val pressed = event.actionMasked == MotionEvent.ACTION_DOWN
-            when (control) {
-                "forward" -> renderer.forward = pressed
-                "backward" -> renderer.backward = pressed
-                "turnLeft" -> renderer.turnLeft = pressed
-                "turnRight" -> renderer.turnRight = pressed
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> setControl(control, true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> setControl(control, false)
             }
-            event.actionMasked == MotionEvent.ACTION_DOWN ||
-                event.actionMasked == MotionEvent.ACTION_UP ||
-                event.actionMasked == MotionEvent.ACTION_CANCEL
+            true
+        }
+    }
+
+    private fun setControl(control: String, pressed: Boolean) {
+        when (control) {
+            "forward" -> renderer.forward = pressed
+            "backward" -> renderer.backward = pressed
+            "turnLeft" -> renderer.turnLeft = pressed
+            "turnRight" -> renderer.turnRight = pressed
         }
     }
 

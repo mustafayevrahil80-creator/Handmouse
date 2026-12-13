@@ -56,12 +56,13 @@ third-party service and credentials.
 
 ## Street Drive
 
-Play in landscape. Hold the left-arrow pair to steer and the right-arrow pair
-to move forward or reverse. Walk close to a parked car for its **GET IN** button;
-use the same button to exit. Tap **SWITCH** to change between Mara and Nico.
-Explore the procedural city, meet pedestrians, and try the coupe, SUV, and
-pickup. This is an original small-scale low-poly game, not a recreation of GTA
-or its characters, map, or assets.
+Play in landscape. Drag the left joystick up/down to move and left/right to
+turn; the right ▲/▼ buttons also drive forward/reverse. Drag on the open right
+side of the scene to orbit the camera and look around. Walk close to a parked
+car for its **GET IN** button; use the same button to exit. Tap **SWITCH** to
+change between Mara and Nico. Explore the procedural city, meet pedestrians,
+and try the coupe, SUV, and pickup. This is an original small-scale low-poly
+game, not a recreation of GTA or its characters, map, or assets.
 
 ## Hand Mouse
 
