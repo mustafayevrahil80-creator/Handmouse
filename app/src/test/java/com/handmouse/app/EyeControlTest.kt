@@ -70,4 +70,20 @@ class EyeControlTest {
         assertEquals(100f, result.first, 0f)
         assertEquals(100f, result.second, 0f)
     }
+
+    @Test
+    fun repeatedPointerEasingConvergesWithoutOvershooting() {
+        var x = 0f
+        var y = 0f
+        repeat(30) {
+            val next = EyeControl.smoothPointer(x, y, 300f, 200f, 0f)
+            assertTrue(next.first >= x && next.first <= 300f)
+            assertTrue(next.second >= y && next.second <= 200f)
+            x = next.first
+            y = next.second
+        }
+
+        assertEquals(300f, x, 1f)
+        assertEquals(200f, y, 1f)
+    }
 }

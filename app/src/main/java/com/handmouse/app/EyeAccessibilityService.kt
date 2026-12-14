@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 class EyeAccessibilityService : AccessibilityService() {
@@ -23,8 +24,49 @@ class EyeAccessibilityService : AccessibilityService() {
     private var params: WindowManager.LayoutParams? = null
     private var pointerX = 0f
     private var pointerY = 0f
+    private var targetPointerX = 0f
+    private var targetPointerY = 0f
     private var lastClickAt = 0L
+    private var pointerAnimationRunning = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val animatePointer = object : Runnable {
+        override fun run() {
+            val layout = params
+            val view = pointer
+            if (layout == null || view == null || view.visibility != View.VISIBLE) {
+                pointerAnimationRunning = false
+                return
+            }
+
+            if (hypot(targetPointerX - pointerX, targetPointerY - pointerY) <= dp(2)) {
+                pointerX = targetPointerX
+                pointerY = targetPointerY
+            } else {
+                val smoothed = EyeControl.smoothPointer(
+                    pointerX,
+                    pointerY,
+                    targetPointerX,
+                    targetPointerY,
+                    0f
+                )
+                pointerX = smoothed.first
+                pointerY = smoothed.second
+            }
+            val nextX = pointerX.roundToInt()
+            val nextY = pointerY.roundToInt()
+            if (layout.x != nextX || layout.y != nextY) {
+                layout.x = nextX
+                layout.y = nextY
+                windowManager?.updateViewLayout(view, layout)
+            }
+
+            if (hypot(targetPointerX - pointerX, targetPointerY - pointerY) > 0.75f) {
+                mainHandler.postDelayed(this, POINTER_FRAME_DELAY_MS)
+            } else {
+                pointerAnimationRunning = false
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -48,8 +90,10 @@ class EyeAccessibilityService : AccessibilityService() {
         view.visibility = View.INVISIBLE
         params = layout
         windowManager?.addView(view, layout)
-        pointerX = layout.x.toFloat()
-        pointerY = layout.y.toFloat()
+        pointerX = layout.x.toFloat() - dp(18)
+        pointerY = layout.y.toFloat() - dp(18)
+        targetPointerX = pointerX
+        targetPointerY = pointerY
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -58,6 +102,8 @@ class EyeAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         if (active === this) active = null
+        mainHandler.removeCallbacks(animatePointer)
+        pointerAnimationRunning = false
         pointer?.let { windowManager?.removeView(it) }
         pointer = null
         super.onDestroy()
@@ -82,24 +128,19 @@ class EyeAccessibilityService : AccessibilityService() {
             if (layout != null && view != null) {
                 val targetX = (screenX - dp(18)).coerceIn(0f, maxX.toFloat())
                 val targetY = (screenY - dp(18)).coerceIn(0f, maxY.toFloat())
-                val smoothed = EyeControl.smoothPointer(
-                    pointerX,
-                    pointerY,
-                    targetX,
-                    targetY,
-                    dp(4).toFloat()
-                )
-                pointerX = smoothed.first
-                pointerY = smoothed.second
-                layout.x = pointerX.roundToInt()
-                layout.y = pointerY.roundToInt()
+                targetPointerX = targetX
+                targetPointerY = targetY
                 view.visibility = View.VISIBLE
-                windowManager?.updateViewLayout(view, layout)
+                if (!pointerAnimationRunning) {
+                    pointerAnimationRunning = true
+                    mainHandler.post(animatePointer)
+                }
             }
             if (coefficients != null && !calibrating && leftWink &&
                 SystemClock.elapsedRealtime() - lastClickAt > 700L
             ) {
                 lastClickAt = SystemClock.elapsedRealtime()
+                pointer?.flash()
                 clickAt(pointerX + dp(18), pointerY + dp(18))
             }
         }
@@ -116,20 +157,49 @@ class EyeAccessibilityService : AccessibilityService() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private class PointerView(context: Context) : View(context) {
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(79, 70, 229) }
-        private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+        private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(110, 34, 211, 238)
             style = Paint.Style.STROKE
-            strokeWidth = 3f * resources.displayMetrics.density
+            strokeWidth = 2f * resources.displayMetrics.density
         }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(6, 182, 212) }
+        private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(236, 254, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * resources.displayMetrics.density
+        }
+        private val pupil = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(17, 24, 39) }
+        private val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private var flashUntil = 0L
+
+        fun flash() {
+            flashUntil = SystemClock.uptimeMillis() + CLICK_FLASH_MS
+            invalidate()
+            postInvalidateDelayed(CLICK_FLASH_MS)
+        }
+
         override fun onDraw(canvas: Canvas) {
-            val radius = width / 2f - outline.strokeWidth
-            canvas.drawCircle(width / 2f, height / 2f, radius, fill)
-            canvas.drawCircle(width / 2f, height / 2f, radius, outline)
+            val centerX = width / 2f
+            val centerY = height / 2f
+            val radius = width * 0.34f
+            halo.strokeWidth = width * 0.06f
+            canvas.drawCircle(centerX, centerY, width * 0.44f, halo)
+            fill.color = if (SystemClock.uptimeMillis() < flashUntil) {
+                Color.rgb(251, 191, 36)
+            } else {
+                Color.rgb(6, 182, 212)
+            }
+            canvas.drawCircle(centerX, centerY, radius, fill)
+            canvas.drawCircle(centerX, centerY, radius, outline)
+            canvas.drawCircle(centerX, centerY, radius * 0.42f, pupil)
+            canvas.drawCircle(centerX - radius * 0.22f, centerY - radius * 0.24f, radius * 0.11f, glint)
         }
     }
 
     companion object {
+        private const val POINTER_FRAME_DELAY_MS = 16L
+        private const val CLICK_FLASH_MS = 180L
+
         @Volatile
         private var active: EyeAccessibilityService? = null
 
@@ -138,7 +208,13 @@ class EyeAccessibilityService : AccessibilityService() {
         }
 
         fun hidePointer() {
-            active?.mainHandler?.post { active?.pointer?.visibility = View.INVISIBLE }
+            active?.mainHandler?.post {
+                active?.let { service ->
+                    service.mainHandler.removeCallbacks(service.animatePointer)
+                    service.pointerAnimationRunning = false
+                    service.pointer?.visibility = View.INVISIBLE
+                }
+            }
         }
     }
 }

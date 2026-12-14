@@ -18,15 +18,16 @@ import kotlin.math.hypot
 
 class CalibrationActivity : Activity() {
     private val targets = listOf(
-        0.10f to 0.12f, 0.50f to 0.12f, 0.90f to 0.12f,
+        0.10f to 0.16f, 0.50f to 0.16f, 0.90f to 0.16f,
         0.10f to 0.45f, 0.50f to 0.45f, 0.90f to 0.45f,
-        0.10f to 0.78f, 0.50f to 0.78f, 0.90f to 0.78f
+        0.10f to 0.84f, 0.50f to 0.84f, 0.90f to 0.84f
     )
     private val points = mutableListOf<CalibrationPoint>()
     private val gazeSamples = mutableListOf<Pair<Float, Float>>()
     private lateinit var root: FrameLayout
     private lateinit var marker: TargetMarker
     private lateinit var prompt: TextView
+    private lateinit var progress: CalibrationProgressView
     private var targetIndex = 0
     private var lastSampleTime = 0L
     private var settleUntil = 0L
@@ -48,6 +49,7 @@ class CalibrationActivity : Activity() {
             gravity = Gravity.CENTER
             text = "Look at the dot and hold your gaze steady."
         }
+        progress = CalibrationProgressView(this)
         val instructions = TextView(this).apply {
             setTextColor(Color.LTGRAY)
             textSize = 15f
@@ -57,6 +59,11 @@ class CalibrationActivity : Activity() {
         root.addView(prompt, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, dp(72), Gravity.TOP
         ))
+        root.addView(progress, FrameLayout.LayoutParams(
+            dp(180), dp(18), Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        ).apply {
+            topMargin = dp(74)
+        })
         root.addView(marker, FrameLayout.LayoutParams(dp(48), dp(48)))
         root.addView(instructions, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -139,6 +146,7 @@ class CalibrationActivity : Activity() {
             (location[1] + root.height * target.second).toFloat()
         )
         targetIndex++
+        progress.setCompleted(targetIndex)
         if (targetIndex == targets.size) {
             val coefficients = EyeControl.fitCalibration(points)
             val maxError = hypot(
@@ -206,6 +214,40 @@ class CalibrationActivity : Activity() {
             val centerY = height / 2f
             canvas.drawCircle(centerX, centerY, width * 0.38f, ring)
             canvas.drawCircle(centerX, centerY, width * 0.09f, center)
+        }
+    }
+
+    private class CalibrationProgressView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var completed = 0
+
+        fun setCompleted(count: Int) {
+            completed = count.coerceIn(0, 9)
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val gap = width / 36f
+            val segmentWidth = (width - gap * 8f) / 9f
+            val segmentHeight = height * 0.45f
+            val top = (height - segmentHeight) / 2f
+            for (index in 0 until 9) {
+                paint.color = when {
+                    index < completed -> Color.rgb(52, 211, 153)
+                    index == completed -> Color.rgb(129, 140, 248)
+                    else -> Color.rgb(75, 85, 99)
+                }
+                val left = index * (segmentWidth + gap)
+                canvas.drawRoundRect(
+                    left,
+                    top,
+                    left + segmentWidth,
+                    top + segmentHeight,
+                    segmentHeight / 2f,
+                    segmentHeight / 2f,
+                    paint
+                )
+            }
         }
     }
 

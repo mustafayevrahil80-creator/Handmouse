@@ -94,11 +94,13 @@ resolution is shown in the status.
 
 ## Privacy and permissions
 
-Each app uses the front camera only while tracking. Hand/face landmarks are
-processed on-device; camera frames are not uploaded or stored. Each app has an
-independent accessibility service used only to draw its pointer and dispatch
-clicks; it does not inspect screen text or content. Android displays an
-ongoing camera notification while tracking.
+Each app uses the front camera only while tracking. Eye Mouse requests 4K
+analysis when the front camera supports it and reports the resolution it
+actually receives. Face landmarks are processed on-device only to locate eye
+and iris landmarks; camera frames are not displayed, uploaded, or stored. Each
+app has an independent accessibility service used only to draw its pointer and
+dispatch clicks; it does not inspect screen text or content. Android displays
+an ongoing camera notification while tracking.
 
 ## Build
 

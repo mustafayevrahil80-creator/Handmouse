@@ -87,7 +87,7 @@ class CameraService : LifecycleService() {
                     analysis.setAnalyzer(analyzerExecutor, ::analyze)
                     cameraProvider?.unbindAll()
                     cameraProvider?.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
-                    setStatus("Eye tracking is on. Look at the screen to move the pointer.")
+                    setStatus("Eye tracking is on. Requesting 4K front-camera analysis when supported.")
                 } catch (error: Exception) {
                     setStatus("Could not start the front camera: ${error.message ?: "camera unavailable"}")
                     stopSelf()
@@ -181,11 +181,11 @@ class CameraService : LifecycleService() {
             if (now - lastFrameAt > 1000L) {
                 lastFrameAt = now
                 if (EyeControl.calibration(this) == null) {
-                    setStatus("Face found at $activeResolution. Calibrate gaze to map the pointer to your screen.")
+                    setStatus("Eye landmarks tracked at $activeResolution. 4K is requested when supported; calibrate to map your gaze.")
                 } else {
                     setStatus(
                         if (click) "Left-eye double wink: tap."
-                        else "Tracking at $activeResolution. Double-wink your left eye to tap."
+                        else "Eye landmarks tracked at $activeResolution. Double-wink your left eye to tap."
                     )
                 }
             }
