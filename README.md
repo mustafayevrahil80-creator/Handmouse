@@ -84,8 +84,13 @@ resolution is shown in the status.
 1. Enable **Eye Mouse pointer and click** in Android Accessibility settings.
 2. Start eye tracking and allow camera access.
 3. Calibrate gaze by following all nine on-screen dots. It automatically saves
-   each dot when the camera sees a short steady gaze.
-4. Look to move the pointer and wink the left eye twice to tap.
+   each dot after the ring turns green to confirm a steady gaze. Keep your
+   head centered and use even lighting for best results.
+4. Look to move the on-screen circle and wink the left eye twice to tap. The
+   pointer filters small camera jitter while still easing toward larger gaze
+   movements and stays still during blinks. Reopen calibration any time to
+   retune it. Accuracy varies with the phone's camera and lighting; this is a
+   camera-based gaze estimate, not dedicated eye-tracking hardware.
 
 ## Privacy and permissions
 

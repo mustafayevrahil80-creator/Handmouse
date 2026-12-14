@@ -1,6 +1,7 @@
 package com.handmouse.app
 
 import android.content.Context
+import kotlin.math.hypot
 import kotlin.math.sqrt
 
 internal object EyeControl {
@@ -62,6 +63,22 @@ internal object EyeControl {
         return centerX to centerY
     }
 
+    fun smoothPointer(
+        currentX: Float,
+        currentY: Float,
+        targetX: Float,
+        targetY: Float,
+        deadZone: Float
+    ): Pair<Float, Float> {
+        if (!targetX.isFinite() || !targetY.isFinite()) return currentX to currentY
+        val distance = hypot(targetX - currentX, targetY - currentY)
+        if (distance <= deadZone) return currentX to currentY
+        val amount = (POINTER_SMOOTHING * (distance / (deadZone * 4f).coerceAtLeast(1f)))
+            .coerceIn(POINTER_MIN_SMOOTHING, POINTER_SMOOTHING)
+        return (currentX + (targetX - currentX) * amount) to
+            (currentY + (targetY - currentY) * amount)
+    }
+
     private fun solve(matrix: Array<DoubleArray>, values: DoubleArray): DoubleArray? {
         val augmented = Array(3) { row -> DoubleArray(4) { column ->
             if (column == 3) values[row] else matrix[row][column]
@@ -85,6 +102,8 @@ internal object EyeControl {
 
     private const val MAX_CALIBRATION_JITTER = 0.035
     private const val MIN_STABLE_GAZE_SAMPLES = 6
+    private const val POINTER_MIN_SMOOTHING = 0.16f
+    private const val POINTER_SMOOTHING = 0.32f
 }
 
 internal data class CalibrationPoint(

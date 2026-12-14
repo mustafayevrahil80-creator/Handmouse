@@ -144,7 +144,6 @@ class CameraService : LifecycleService() {
                 winkCount = 0
                 return
             }
-            val gaze = gazePoint(landmarks)
             val categories = result.faceBlendshapes().orElse(emptyList()).firstOrNull().orEmpty()
             val leftBlink = categories.firstOrNull { it.categoryName() == "eyeBlinkLeft" }?.score() ?: 0f
             val rightBlink = categories.firstOrNull { it.categoryName() == "eyeBlinkRight" }?.score() ?: 0f
@@ -166,11 +165,19 @@ class CameraService : LifecycleService() {
             previousRightClosed = rightClosed
 
             val prefs = getSharedPreferences(EyeControl.PREFS, Context.MODE_PRIVATE)
-            prefs.edit()
-                .putFloat(EyeControl.GAZE_X, gaze.first)
-                .putFloat(EyeControl.GAZE_Y, gaze.second)
-                .putLong(EyeControl.GAZE_TIME, now)
-                .apply()
+            if (!leftClosed && !rightClosed) {
+                val gaze = gazePoint(landmarks)
+                prefs.edit()
+                    .putFloat(EyeControl.GAZE_X, gaze.first)
+                    .putFloat(EyeControl.GAZE_Y, gaze.second)
+                    .putLong(EyeControl.GAZE_TIME, now)
+                    .apply()
+            }
+            val gazeX = prefs.getFloat(EyeControl.GAZE_X, Float.NaN)
+            val gazeY = prefs.getFloat(EyeControl.GAZE_Y, Float.NaN)
+            if (gazeX.isFinite() && gazeY.isFinite()) {
+                EyeAccessibilityService.updateGaze(gazeX, gazeY, click)
+            }
             EyeAccessibilityService.updateGaze(gaze.first, gaze.second, click)
             if (now - lastFrameAt > 1000L) {
                 lastFrameAt = now

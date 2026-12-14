@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -58,14 +59,25 @@ class MainActivity : android.app.Activity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
 
-        content.addView(TextView(this).apply {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(com.handmouse.app.R.drawable.ic_eye_mouse)
+            contentDescription = "Eye Mouse logo"
+        }, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
+            rightMargin = dp(14)
+        })
+        header.addView(TextView(this).apply {
             text = "Eye Mouse"
             textSize = 30f
             setTextColor(Color.rgb(17, 24, 39))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
+        content.addView(header)
         content.addView(TextView(this).apply {
-            text = "Move the visible pointer by looking around. It follows your gaze as a rough preview before calibration. Wink your left eye twice to tap after calibration."
+            text = "Look around to move the on-screen circle. Calibrate on nine dots for a pointer tuned to your eyes. Double-wink your left eye to tap. Accuracy depends on your camera, lighting, and keeping your head centered."
             textSize = 16f
             setTextColor(Color.rgb(75, 85, 99))
             setPadding(0, dp(12), 0, dp(20))
@@ -82,7 +94,7 @@ class MainActivity : android.app.Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         addButton(content, "2. Start eye tracking") { startTracking() }
-        addButton(content, "Calibrate gaze (5 points)") {
+        addButton(content, "Calibrate gaze (9 points)") {
             if (isTracking() && isAccessibilityEnabled()) {
                 startActivity(Intent(this, CalibrationActivity::class.java))
             } else {

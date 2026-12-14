@@ -3,6 +3,7 @@ package com.handmouse.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EyeControlTest {
@@ -49,5 +50,24 @@ class EyeControlTest {
         assertNotNull(EyeControl.stableGaze(steady.take(6)))
         assertEquals(0.50f, EyeControl.stableGaze(steady)!!.first, 0.01f)
         assertNull(EyeControl.stableGaze(moving))
+    }
+
+    @Test
+    fun smoothPointerIgnoresSmallJitterAndEasesTowardLargerMovements() {
+        val still = EyeControl.smoothPointer(100f, 100f, 102f, 101f, 4f)
+        assertEquals(100f, still.first, 0f)
+        assertEquals(100f, still.second, 0f)
+
+        val moving = EyeControl.smoothPointer(100f, 100f, 200f, 150f, 4f)
+        assertTrue(moving.first > 100f && moving.first < 200f)
+        assertTrue(moving.second > 100f && moving.second < 150f)
+    }
+
+    @Test
+    fun smoothPointerIgnoresNonFiniteTargets() {
+        val result = EyeControl.smoothPointer(100f, 100f, Float.NaN, 200f, 4f)
+
+        assertEquals(100f, result.first, 0f)
+        assertEquals(100f, result.second, 0f)
     }
 }

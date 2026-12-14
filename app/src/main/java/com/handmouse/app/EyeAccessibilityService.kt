@@ -82,8 +82,15 @@ class EyeAccessibilityService : AccessibilityService() {
             if (layout != null && view != null) {
                 val targetX = (screenX - dp(18)).coerceIn(0f, maxX.toFloat())
                 val targetY = (screenY - dp(18)).coerceIn(0f, maxY.toFloat())
-                pointerX = pointerX * 0.72f + targetX * 0.28f
-                pointerY = pointerY * 0.72f + targetY * 0.28f
+                val smoothed = EyeControl.smoothPointer(
+                    pointerX,
+                    pointerY,
+                    targetX,
+                    targetY,
+                    dp(4).toFloat()
+                )
+                pointerX = smoothed.first
+                pointerY = smoothed.second
                 layout.x = pointerX.roundToInt()
                 layout.y = pointerY.roundToInt()
                 view.visibility = View.VISIBLE

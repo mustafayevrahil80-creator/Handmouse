@@ -30,6 +30,7 @@ class CalibrationActivity : Activity() {
     private var targetIndex = 0
     private var lastSampleTime = 0L
     private var settleUntil = 0L
+    private var steadySince = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val sampleTarget = Runnable { sampleGaze() }
 
@@ -45,13 +46,13 @@ class CalibrationActivity : Activity() {
             setTextColor(Color.WHITE)
             textSize = 20f
             gravity = Gravity.CENTER
-            text = "Look at the dot. It saves when your gaze settles."
+            text = "Look at the dot and hold your gaze steady."
         }
         val instructions = TextView(this).apply {
             setTextColor(Color.LTGRAY)
             textSize = 15f
             gravity = Gravity.CENTER
-            text = "No button or countdown: the camera captures a short steady gaze, then shows the next dot."
+            text = "Keep your head centered. The ring turns green while your gaze is steady; each dot saves automatically."
         }
         root.addView(prompt, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, dp(72), Gravity.TOP
@@ -85,6 +86,8 @@ class CalibrationActivity : Activity() {
         val timestamp = prefs.getLong(EyeControl.GAZE_TIME, 0L)
         val age = SystemClock.elapsedRealtime() - timestamp
         if (age > 1000L) {
+            steadySince = 0L
+            marker.setSteady(false)
             prompt.text = "Waiting for the camera to see your face..."
             handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
             return
@@ -104,13 +107,24 @@ class CalibrationActivity : Activity() {
             }
         }
         if (gazeSamples.size < SAMPLES_PER_TARGET) {
+            marker.setSteady(false)
             prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}. Camera is finding your gaze."
             handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
             return
         }
         val gaze = EyeControl.stableGaze(gazeSamples)
         if (gaze == null) {
-            prompt.text = "Keep looking at dot ${targetIndex + 1}. Saving as soon as your gaze settles."
+            steadySince = 0L
+            marker.setSteady(false)
+            prompt.text = "Keep looking at dot ${targetIndex + 1}. Hold still until the ring turns green."
+            handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (steadySince == 0L) steadySince = now
+        marker.setSteady(true)
+        if (now - steadySince < STEADY_HOLD_MS) {
+            prompt.text = "Steady gaze detected. Keep looking at dot ${targetIndex + 1}..."
             handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
             return
         }
@@ -154,12 +168,15 @@ class CalibrationActivity : Activity() {
         val (x, y) = targets[targetIndex]
         marker.x = root.width * x - marker.width / 2f
         marker.y = root.height * y - marker.height / 2f
-        prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}. It saves when your gaze settles."
+        marker.setSteady(false)
+        prompt.text = "Look at dot ${targetIndex + 1} of ${targets.size}. Hold still until the ring turns green."
     }
 
     private fun beginSampling() {
         gazeSamples.clear()
         lastSampleTime = 0L
+        steadySince = 0L
+        marker.setSteady(false)
         settleUntil = SystemClock.elapsedRealtime() + DOT_TRANSITION_MS
         handler.removeCallbacks(sampleTarget)
         handler.postDelayed(sampleTarget, SAMPLE_INTERVAL_MS)
@@ -177,6 +194,13 @@ class CalibrationActivity : Activity() {
             color = Color.WHITE
             style = Paint.Style.FILL
         }
+        fun setSteady(steady: Boolean) {
+            val color = if (steady) Color.rgb(52, 211, 153) else Color.rgb(255, 213, 79)
+            if (ring.color != color) {
+                ring.color = color
+                invalidate()
+            }
+        }
         override fun onDraw(canvas: Canvas) {
             val centerX = width / 2f
             val centerY = height / 2f
@@ -189,6 +213,7 @@ class CalibrationActivity : Activity() {
         private const val SAMPLES_PER_TARGET = 6
         private const val SAMPLE_INTERVAL_MS = 50L
         private const val DOT_TRANSITION_MS = 200L
+        private const val STEADY_HOLD_MS = 400L
         private const val MAX_CALIBRATION_ERROR_RATIO = 0.18f
     }
 }
