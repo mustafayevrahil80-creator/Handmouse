@@ -178,7 +178,6 @@ class CameraService : LifecycleService() {
             if (gazeX.isFinite() && gazeY.isFinite()) {
                 EyeAccessibilityService.updateGaze(gazeX, gazeY, click)
             }
-            EyeAccessibilityService.updateGaze(gaze.first, gaze.second, click)
             if (now - lastFrameAt > 1000L) {
                 lastFrameAt = now
                 if (EyeControl.calibration(this) == null) {
