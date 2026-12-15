@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Handmouse"
-include(":app", ":handmouse", ":phonesim", ":companion", ":streetdrive")
+include(":app", ":handmouse", ":phonesim", ":companion", ":streetdrive", ":skvision")
