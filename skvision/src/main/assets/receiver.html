@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#000}
+body{display:grid;place-items:center}
+video{width:100%;height:100%;object-fit:contain;background:#000}
+</style>
+</head>
+<body>
+<video id="screen" autoplay playsinline></video>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const video = document.querySelector('#screen');
+const status = message => window.CastBridge.onStatus(message);
+let peer = null;
+let connection = null;
+let activeCall = null;
+
+function connectToHost(code) {
+  if (!peer || !peer.open) {
+    status('Still connecting to the signaling service. Try again in a moment.');
+    return;
+  }
+  if (connection) connection.close();
+  if (activeCall) activeCall.close();
+  video.srcObject = null;
+  status('Connecting to host…');
+  connection = peer.connect('skvision-cast-' + code, {reliable: true});
+  connection.on('open', () => {
+    connection.send({hello: peer.id});
+    status('Host found. Waiting for video…');
+  });
+  connection.on('error', error => {
+    status('Connection problem: ' + (error.type || 'data channel'));
+  });
+  connection.on('close', () => {
+    if (!activeCall) status('Host connection closed. Enter the code to reconnect.');
+  });
+}
+
+if (typeof Peer === 'undefined') {
+  status('Could not load PeerJS. Check your internet connection and reopen the app.');
+} else {
+  peer = new Peer(undefined, {
+    config: {iceServers: [{urls: 'stun:stun.l.google.com:19302'}]}
+  });
+  peer.on('open', () => status('Ready. Enter the code shown on the host.'));
+  peer.on('call', call => {
+    if (activeCall) activeCall.close();
+    activeCall = call;
+    call.answer();
+    call.on('stream', stream => {
+      video.srcObject = stream;
+      video.play().then(
+        () => status('Connected. Receiving cast.'),
+        () => status('Connected. Tap the video to start playback.')
+      );
+    });
+    call.on('close', () => {
+      video.srcObject = null;
+      status('Cast ended. Enter the code to reconnect.');
+    });
+    call.on('error', error => {
+      status('Video connection problem: ' + (error.type || 'media stream'));
+    });
+  });
+  peer.on('error', error => {
+    status('Signaling problem: ' + (error.type || 'connection'));
+  });
+}
+
+window.castReceiver = {connect: connectToHost};
+}
+</script>
+</body>
+</html>
